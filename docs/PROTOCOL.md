@@ -4,11 +4,35 @@ Your task: implement **one Rummikub player** as a command-line program. Once per
 turn, the tournament engine runs your program, sends it the current game state
 as JSON on **stdin**, and reads your move as JSON from **stdout**.
 
+The wire format is **JSON** (which is also valid YAML, if you prefer a YAML
+parser locally). Always parse/emit JSON with a library — never by string
+concatenation. Working starter code with vendored libraries is in
+[`examples/`](../examples/).
+
+## Starter code
+
+[`examples/`](../examples/) contains complete minimal players you can copy as
+your submission:
+
+| Directory | Language | JSON library |
+|---|---|---|
+| `examples/python/` | Python 3, stdlib only | `json` |
+| `examples/c/` | C | vendored [cJSON](https://github.com/DaveGamble/cJSON) (MIT) in `vendor/` |
+| `examples/cpp/` | C++17 | vendored [nlohmann/json](https://github.com/nlohmann/json) (MIT) in `vendor/` |
+
+Each directory is a valid submission as-is (zip it up, or upload the single
+`player.py` for Python). Test one locally from its directory:
+
+```bash
+cd examples/cpp
+echo '{"game_id":"test","turn":0,"you":"me","you_melded":false,"hand":["5R","6R","7R","1K"],"board":[],"players":[{"id":"me","tiles_left":4}],"rules":{"initial_meld_minimum":30},"limits":{"time_limit_seconds":1.0,"max_cores":2}}' | bash run.sh
+```
+
 ## Submission format
 
 - Upload a **zip file** containing a shell script **`run.sh`** at its root.
-  `run.sh` may build/run anything (Python, C, Rust, …) — it just has to read
-  JSON from stdin and write JSON to stdout. Example `run.sh`:
+  `run.sh` may build/run anything (Python, C, C++, Rust, …) — it just has to
+  read JSON from stdin and write JSON to stdout. Example `run.sh`:
 
   ```bash
   #!/usr/bin/env bash
@@ -18,7 +42,7 @@ as JSON on **stdin**, and reads your move as JSON from **stdout**.
 - Convenience: uploading a **single `.py` file** is auto-wrapped in a generated
   `run.sh` (`python3 player.py`), so plain Python submissions need no zip.
 - Your program runs with the submission directory as its working directory,
-  with `HOME` and `TMPDIR` pointed at a fresh per-turn scratch directory.
+  with `HOME` and `TMPDIR` pointed at a writable per-game scratch directory.
 
 ## Per-turn input (stdin, one JSON document)
 
@@ -27,6 +51,7 @@ as JSON on **stdin**, and reads your move as JSON from **stdout**.
   "game_id": "r1-g3",
   "turn": 14,
   "you": "alice",
+  "you_melded": false,
   "hand": ["5R", "6R", "7R", "JOKER", "11K"],
   "board": [
     ["3B", "4B", "5B"],
@@ -42,8 +67,12 @@ as JSON on **stdin**, and reads your move as JSON from **stdout**.
 ```
 
 - Tiles are strings: `"<1-13><R|B|Y|K>"` (e.g. `"7R"`) or `"JOKER"`.
-- `board` is a list of sets; each set is a list of tiles.
-- `hand` is **your** current hand. `players` lists everyone's remaining tile count.
+- `board` is a list of sets; each set is a list of tiles. `hand` is **your** hand.
+- `you_melded` tells you whether you have already made your initial meld this
+  game. Each turn runs as a **fresh process with no memory**, so this flag is
+  how you enforce the initial-meld rule across turns.
+- `players` lists everyone's remaining tile count; `rules` and `limits` are the
+  game configuration for this tournament.
 
 ## Your output (stdout, one JSON document)
 
@@ -75,8 +104,8 @@ Either play a move — the **complete new board plus your remaining hand**:
 2. Tiles are conserved: old board + old hand and new board + new hand contain
    exactly the same tiles (you may rearrange existing sets freely).
 3. You played at least one tile from your hand (otherwise it counts as a draw).
-4. Until you have melded, your first play must put **at least 30 points** from
-   your hand onto the board.
+4. Until you have melded (`you_melded == false`), your play must put **at least
+   `rules.initial_meld_minimum` points (30)** from your hand onto the board.
 
 ## Limits and penalties
 
@@ -85,12 +114,20 @@ Either play a move — the **complete new board plus your remaining hand**:
   the turn is forfeited.
 - **Core limit**: `limits.max_cores` (currently 2) caps how many CPU cores your
   program may use (enforced hard on the Linux server).
-- **Illegal move / crash / malformed output**: the turn is forfeited and you
-  draw penalty tiles (currently 3). Every turn outcome is logged and viewable
-  on the game replay page.
+- **Illegal move / crash / malformed output**: the turn is forfeited and you draw
+  penalty tiles (currently 3). Every turn outcome is logged and viewable on the
+  game replay page.
 
-## Testing locally
+## Common pitfalls (especially C/C++)
 
-```bash
-echo '{"game_id":"test","turn":0,"you":"me","hand":["5R","6R","7R"],"board":[],"players":[{"id":"me","tiles_left":3}],"rules":{"initial_meld_minimum":30},"limits":{"time_limit_seconds":1.0,"max_cores":2}}' | bash run.sh
-```
+- stdout must contain **exactly one JSON document and nothing else** — send debug
+  output to **stderr**, never stdout.
+- Read stdin **until EOF**; don't assume one `read()` returns the whole document.
+- Flush stdout before exiting (`fflush(stdout)` in C, `std::endl`/`std::flush` in
+  C++) and exit with status 0.
+- Compiled languages: compile **once** into the writable scratch dir (`$TMPDIR`)
+  and cache the binary there — it persists for the whole game, so compile time
+  is not charged against every turn's time limit. See `examples/c/run.sh`.
+- Don't rely on wall-clock time inside your program; the engine kills the whole
+  process tree at the deadline.
+- stdout+stderr are capped per turn (64 KiB by default); keep output small.

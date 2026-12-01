@@ -17,6 +17,7 @@ def make_input(**overrides):
         game_id="r1-g1",
         turn=g.turn_no,
         player_id="alice",
+        you_melded=False,
         board=g.board,
         hand=g.hands["alice"],
         players=g.players_view(),
@@ -31,6 +32,7 @@ class TestBuildInput(unittest.TestCase):
     def test_schema(self):
         doc = json.loads(make_input())
         self.assertEqual(doc["you"], "alice")
+        self.assertIs(doc["you_melded"], False)
         self.assertEqual(doc["game_id"], "r1-g1")
         self.assertEqual(doc["turn"], 0)
         self.assertEqual(doc["limits"], {"time_limit_seconds": 1.0, "max_cores": 2})

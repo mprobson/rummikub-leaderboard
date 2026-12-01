@@ -64,6 +64,7 @@ pointed at a fresh per-turn scratch directory.
   "game_id": "r1-g3",
   "turn": 14,
   "you": "alice",
+  "you_melded": false,
   "hand": ["5R", "6R", "7R", "JOKER", "11K"],
   "board": [
     ["3B", "4B", "5B"],
@@ -208,7 +209,8 @@ rummikub-leaderboard/
 ├── PLANNING.md            ← this document
 ├── config.yaml            ← all tunables (time limit, cores, rounds, scoring)
 ├── README.md              ← how to run
-├── requirements.txt
+├── pyproject.toml + uv.lock  ← reproducible env via `uv sync`
+├── examples/             ← starter players (Python, C, C++) with vendored JSON libs
 ├── rummikub/
 │   ├── tiles.py           ← tile encoding, deck, values
 │   ├── engine.py          ← rules + move legality (pure, unit-tested)
@@ -253,6 +255,11 @@ rummikub-leaderboard/
 4. **Tournament:** round-robin — everyone plays everyone; preferred table size 4,
    `games_per_round: auto` derived from the roster, unfilled seats get a baseline bot,
    winner-takes-pot scoring. Resolved — all still one-line changes in `config.yaml`.
+5. **Student languages:** mostly C/C++ expected. Wire format stays JSON (a subset
+   of YAML); `examples/` ships working starter players in Python, C (vendored cJSON),
+   and C++ (vendored nlohmann/json), exercised end-to-end by tests. The per-turn
+   input includes `you_melded` so players can enforce the 30-point initial-meld
+   rule even though each turn is a fresh process. Resolved.
 
 Tunables you plan to tweak later: `time_limit_seconds` (start 1.0), `max_cores`
 (start 2), and the games-per-round / rounds counts.
