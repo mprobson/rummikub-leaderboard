@@ -8,6 +8,8 @@ replays games.
 
 - [PLANNING.md](PLANNING.md) — architecture and decisions log
 - [docs/PROTOCOL.md](docs/PROTOCOL.md) — student-facing interface spec
+- [docs/STUDENTS.md](docs/STUDENTS.md) — student quick start
+- [deploy/](deploy/) — systemd unit + nginx snippet for the Linux server
 
 ## Setup (reproducible via uv)
 
@@ -30,6 +32,18 @@ To export a pip-compatible requirements file (e.g. for a course server):
 ```bash
 uv export --format requirements-txt --no-hashes -o requirements.txt
 ```
+
+## Running the web app
+
+```bash
+uv run uvicorn web.app:app --host 0.0.0.0 --port 8000
+```
+
+Students log in with name + instructor-issued token, submit code, and watch the
+leaderboard and game replays. The instructor runs rounds from the Admin page.
+See [deploy/README.md](deploy/README.md) for production deployment. For CLI-only
+use (no web), `uv run python -m rummikub.cli --help` (add-student, submit,
+run-round, standings, games, show-game, demo).
 
 ## Configuration
 

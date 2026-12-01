@@ -11,16 +11,14 @@
 from __future__ import annotations
 
 import argparse
-import io
-import json
 import secrets
 import sys
-import zipfile
 from pathlib import Path
 
 from .bots import greedy_bot
 from .config import load_config
 from .db import DB
+from .submissions import store_submission
 from .tournament import Tournament
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -58,20 +56,10 @@ def cmd_submit(args):
     path = Path(args.file)
     if not path.exists():
         sys.exit(f"no such file: {path}")
-    data = path.read_bytes()
-    sub_id = db.add_submission(student["id"], path.name, data)
-    dest = Path(cfg["paths"]["submissions_dir"]) / str(student["id"]) / str(sub_id)
-    dest.mkdir(parents=True, exist_ok=True)
-    if path.suffix == ".py":
-        (dest / "player.py").write_bytes(data)
-        (dest / "run.sh").write_text(
-            '#!/usr/bin/env bash\nexec python3 "$(cd "$(dirname "$0")" && pwd)/player.py"\n'
-        )
-    else:
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            z.extractall(dest)
-        if not (dest / "run.sh").exists():
-            sys.exit("error: zip must contain run.sh at its root")
+    try:
+        sub_id = store_submission(cfg, db, student["id"], path.name, path.read_bytes())
+    except ValueError as exc:
+        sys.exit(f"error: {exc}")
     print(f"submission #{sub_id} ({path.name}) stored and active for {args.name}")
 
 

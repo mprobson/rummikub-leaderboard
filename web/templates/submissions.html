@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>My submissions</h1>
+<div class="card">
+  <table>
+    <tr><th>#</th><th>File</th><th>Uploaded</th><th>Active</th></tr>
+    {% for r in rows %}
+    <tr><td>{{ r.id }}</td><td>{{ r.filename }}</td>
+        <td>{{ r.created_at | round | int }}</td>
+        <td>{% if r.is_active %}yes{% else %}no{% endif %}</td></tr>
+    {% else %}
+    <tr><td colspan="4">No submissions yet — <a href="/submit">submit one</a>.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

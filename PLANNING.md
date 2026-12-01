@@ -264,9 +264,13 @@ rummikub-leaderboard/
 │   ├── db.py              ← SQLite layer
 │   └── cli.py             ← instructor CLI: add-student/submit/run-round/standings/demo
 ├── web/
-│   ├── app.py             ← FastAPI routes
-│   ├── templates/         ← leaderboard.html, submit.html, game.html, ...
-│   └── static/            ← minimal css/js
+│   ├── app.py             ← FastAPI: login, submit, leaderboard, replay, admin
+│   ├── templates/         ← leaderboard.html, submit.html, game.html, admin.html, ...
+│   └── static/            ← style.css
+├── deploy/                ← systemd unit + nginx snippet + deploy README
+├── docs/
+│   ├── PROTOCOL.md        ← student-facing spec
+│   └── STUDENTS.md        ← student quick start
 ├── submissions/           ← extracted zips: <student>/<submission-id>/run.sh (gitignored)
 ├── data/                  ← leaderboard.db (gitignored)
 ├── docs/
@@ -313,5 +317,7 @@ Tunables you plan to tweak later: `time_limit_seconds` (start 1.0), `max_cores`
 2. **M2 — Runner with limits (both modes) + bots + CLI tournament**: prove the 1 s
    timeout and core cap actually bite (tests included); `python -m rummikub.cli demo`
    is the playable smoke test.
-3. **M3 — Web app**: submissions, leaderboard, game replay; auth per your answer.
+3. **M3 — Web app (done)**: token login, submit (zip/.py/paste), leaderboard,
+   game replay, admin round runner (background jobs); `docs/STUDENTS.md` quick
+   start; `deploy/` for the Linux server. Tests via FastAPI TestClient.
 4. **M4 — Admin round runner + student docs + sample bot**, then a full dry-run tournament.

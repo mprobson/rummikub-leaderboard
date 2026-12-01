@@ -1,0 +1,239 @@
+"""FastAPI web app: student login/submit/leaderboard/game replay + admin.
+
+Run from the repo root:  uv run uvicorn web.app:app --host 0.0.0.0 --port 8000
+Auth: students log in with name + instructor-issued token (session cookie,
+HMAC-signed). Admin routes need the admin token (cookie after /admin/login, or
+the x-admin-token header for API calls).
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import secrets
+import threading
+import time
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from rummikub.config import load_config
+from rummikub.db import DB
+from rummikub.submissions import store_submission
+from rummikub.tournament import Tournament
+
+WEB_DIR = Path(__file__).resolve().parent
+SESSION_TTL = 7 * 86400
+
+
+def create_app(cfg: dict) -> FastAPI:
+    app = FastAPI(title="Rummikub Leaderboard")
+    app.state.cfg = cfg
+    app.state.db = DB(cfg["paths"]["database"])
+    app.state.jobs: dict[str, dict] = {}
+    app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
+    templates = Jinja2Templates(directory=WEB_DIR / "templates")
+
+    db: DB = app.state.db
+    secret = str(cfg["web"].get("admin_token", "change-me")).encode()
+
+    # --- sessions ---------------------------------------------------------
+    def _sig(msg: str) -> str:
+        return hmac.new(secret, msg.encode(), hashlib.sha256).hexdigest()
+
+    def _session_cookie(payload: str) -> str:
+        exp = int(time.time()) + SESSION_TTL
+        msg = f"{payload}:{exp}"
+        return f"{msg}:{_sig(msg)}"
+
+    def _session_valid(cookie: str | None, payload: str) -> bool:
+        if not cookie:
+            return False
+        try:
+            got_payload, exp, sig = cookie.rsplit(":", 2)
+        except ValueError:
+            return False
+        if got_payload != payload or int(exp) < time.time():
+            return False
+        return hmac.compare_digest(sig, _sig(f"{payload}:{exp}"))
+
+    def current_student(request: Request):
+        cookie = request.cookies.get("session")
+        if not cookie:
+            return None
+        try:
+            sid, exp, sig = cookie.rsplit(":", 2)
+            msg = f"{sid}:{exp}"
+            if int(exp) < time.time() or not hmac.compare_digest(sig, _sig(msg)):
+                return None
+            return db.conn.execute("SELECT * FROM students WHERE id=?", (int(sid),)).fetchone()
+        except (ValueError, TypeError):
+            return None
+
+    def require_student(request: Request):
+        student = current_student(request)
+        if not student:
+            raise HTTPException(status_code=303, headers={"Location": "/login"})
+        return student
+
+    def require_admin(request: Request):
+        if request.headers.get("x-admin-token") == cfg["web"].get("admin_token"):
+            return
+        if _session_valid(request.cookies.get("admin_session"), "admin"):
+            return
+        raise HTTPException(status_code=303, headers={"Location": "/admin/login"})
+
+    def page(request: Request, name: str, **ctx):
+        ctx.setdefault("student", current_student(request))
+        return templates.TemplateResponse(request, name, ctx)
+
+    # --- student pages ------------------------------------------------------
+    @app.get("/", response_class=HTMLResponse)
+    async def leaderboard(request: Request):
+        standings = db.standings()
+        games = db.games()[:25]
+        return page(request, "leaderboard.html", standings=standings, games=games)
+
+    @app.get("/api/leaderboard")
+    async def api_leaderboard():
+        return JSONResponse({"standings": [dict(r) for r in db.standings()]})
+
+    @app.get("/login", response_class=HTMLResponse)
+    async def login_form(request: Request, error: str = ""):
+        return page(request, "login.html", error=error)
+
+    @app.post("/login")
+    async def login(request: Request, name: str = Form(""), token: str = Form("")):
+        student = db.authenticate(name, token)
+        if not student:
+            return page(request, "login.html", error="Unknown name or bad token.")
+        resp = RedirectResponse("/", status_code=303)
+        resp.set_cookie("session", _session_cookie(str(student["id"])), httponly=True)
+        return resp
+
+    @app.get("/logout")
+    async def logout():
+        resp = RedirectResponse("/", status_code=303)
+        resp.delete_cookie("session")
+        return resp
+
+    @app.get("/submit", response_class=HTMLResponse)
+    async def submit_form(request: Request, error: str = "", ok: str = ""):
+        require_student(request)
+        return page(request, "submit.html", error=error, ok=ok)
+
+    @app.post("/submit")
+    async def submit(request: Request,
+                     file: UploadFile | None = File(None),
+                     code: str = Form(""), filename: str = Form("")):
+        student = require_student(request)
+        if file is not None and file.filename:
+            fname, data = file.filename, await file.read()
+        elif code.strip():
+            fname = filename or "player.py"
+            data = code.encode()
+        else:
+            return page(request, "submit.html", error="Upload a .zip or .py file, or paste code.")
+        try:
+            sub_id = store_submission(cfg, db, student["id"], fname, data)
+        except ValueError as exc:
+            return page(request, "submit.html", error=str(exc))
+        return page(request, "submit.html", ok=f"Submission #{sub_id} ({fname}) is now active.")
+
+    @app.get("/submissions", response_class=HTMLResponse)
+    async def my_submissions(request: Request):
+        student = require_student(request)
+        with db._lock:
+            rows = db.conn.execute(
+                "SELECT id, filename, created_at, is_active FROM submissions"
+                " WHERE student_id=? ORDER BY id DESC", (student["id"],)
+            ).fetchall()
+        return page(request, "submissions.html", rows=rows)
+
+    @app.get("/games", response_class=HTMLResponse)
+    async def games_list(request: Request):
+        return page(request, "games.html", games=db.games())
+
+    @app.get("/games/{game_id}", response_class=HTMLResponse)
+    async def game_detail(request: Request, game_id: str):
+        game = db.get_game(game_id)
+        if not game:
+            raise HTTPException(404, "no such game")
+        return page(request, "game.html", game=game,
+                    scores=db.scores_for_game(game_id), turns=db.turns(game_id))
+
+    # --- admin --------------------------------------------------------------
+    @app.get("/admin/login", response_class=HTMLResponse)
+    async def admin_login_form(request: Request, error: str = ""):
+        return templates.TemplateResponse(request, "admin_login.html", {"error": error})
+
+    @app.post("/admin/login")
+    async def admin_login(request: Request, token: str = Form("")):
+        if token != cfg["web"].get("admin_token"):
+            return templates.TemplateResponse(request, "admin_login.html",
+                                              {"error": "bad admin token"})
+        resp = RedirectResponse("/admin", status_code=303)
+        resp.set_cookie("admin_session", _session_cookie("admin"), httponly=True)
+        return resp
+
+    @app.get("/admin", response_class=HTMLResponse)
+    async def admin_dashboard(request: Request, new_token: str = "", new_student: str = ""):
+        require_admin(request)
+        students = db.list_students()
+        jobs = list(app.state.jobs.values())
+        limits = cfg["limits"]
+        runner = cfg["runner"]
+        tcfg = cfg["tournament"]
+        return page(request, "admin.html", students=students, jobs=jobs,
+                    limits=limits, runner=runner, tcfg=tcfg,
+                    new_token=new_token, new_student=new_student)
+
+    @app.post("/admin/students")
+    async def admin_add_student(request: Request, name: str = Form(""), email: str = Form("")):
+        require_admin(request)
+        token = secrets.token_urlsafe(24)
+        db.add_student(name, token, email=email or None)
+        return RedirectResponse(f"/admin?new_student={name}&new_token={token}", status_code=303)
+
+    @app.post("/admin/rounds/run")
+    async def admin_run_round(request: Request):
+        require_admin(request)
+        rows = db.students_with_active_submissions()
+        if not rows:
+            raise HTTPException(400, "no active submissions yet")
+        subs_dir = Path(cfg["paths"]["submissions_dir"])
+        sources = {r["name"]: str(subs_dir / str(r["student_id"]) / str(r["submission_id"]))
+                   for r in rows}
+        round_no = db.next_round_no()
+        job_id = secrets.token_hex(8)
+        app.state.jobs[job_id] = {"id": job_id, "status": "running", "round": round_no,
+                                  "players": sorted(sources)}
+
+        def work():
+            try:
+                results = Tournament(cfg, db).run_round(round_no, sources)
+                app.state.jobs[job_id] = {"id": job_id, "status": "done", "round": round_no,
+                                          "games": len(results),
+                                          "winners": {r.game_id: r.winner for r in results}}
+            except Exception as exc:  # noqa: BLE001 - surfaced in the admin UI
+                app.state.jobs[job_id] = {"id": job_id, "status": "error", "round": round_no,
+                                          "error": repr(exc)}
+
+        threading.Thread(target=work, daemon=True).start()
+        return RedirectResponse("/admin", status_code=303)
+
+    @app.get("/admin/jobs/{job_id}")
+    async def admin_job(request: Request, job_id: str):
+        require_admin(request)
+        job = app.state.jobs.get(job_id)
+        if not job:
+            raise HTTPException(404, "no such job")
+        return JSONResponse(job)
+
+    return app
+
+
+app = create_app(load_config())

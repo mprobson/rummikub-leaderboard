@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Rummikub Leaderboard{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<nav>
+  <strong>Rummikub</strong>
+  <a href="/">Leaderboard</a>
+  {% if student %}<a href="/submit">Submit</a> <a href="/submissions">My submissions</a>{% endif %}
+  <a href="/games">Games</a>
+  <a href="/admin">Admin</a>
+  {% if student %}<span class="who">{{ student.name }} · <a href="/logout">log out</a></span>
+  {% else %}<span class="who"><a href="/login">log in</a></span>{% endif %}
+</nav>
+<main>{% block content %}{% endblock %}</main>
+</body>
+</html>

@@ -1,0 +1,25 @@
+# systemd unit for the Rummikub leaderboard web app.
+# Install:  sudo cp deploy/rummikub.service /etc/systemd/system/
+#           sudo systemctl daemon-reload && sudo systemctl enable --now rummikub
+#
+# Delegate=yes gives the service its own cgroup subtree, which is what makes
+# the hard core/memory caps (cgroups v2) and the between-turn freezer work.
+
+[Unit]
+Description=Rummikub leaderboard (FastAPI + tournament engine)
+After=network.target
+
+[Service]
+Type=simple
+User=rummikub
+Group=rummikub
+WorkingDirectory=/opt/rummikub-leaderboard
+# ADMIN_TOKEN (and any other secrets) come from this env file, NOT from git:
+EnvironmentFile=/etc/rummikub-leaderboard.env
+ExecStart=/opt/rummikub-leaderboard/.venv/bin/uvicorn web.app:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+Delegate=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

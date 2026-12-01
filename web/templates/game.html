@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Game {{ game.id }}</h1>
+<div class="card">
+  <p>Round {{ game.round }}, table {{ game.table_no }} · players: {{ game.players }} ·
+     winner: <strong>{{ game.winner or "—" }}</strong> ({{ game.end_reason or "" }})</p>
+  <table>
+    <tr><th>Player</th><th>Points</th></tr>
+    {% for s in scores %}<tr><td>{{ s.student_id }}</td><td>{{ s.points }}</td></tr>{% endfor %}
+  </table>
+</div>
+<h2>Turns</h2>
+<div class="card">
+  <table>
+    <tr><th>Turn</th><th>Player</th><th>Status</th><th>Time</th><th>Reason</th><th>Input / output</th></tr>
+    {% for t in turns %}
+    <tr>
+      <td>{{ t.turn_no }}</td><td>{{ t.player_id }}</td>
+      <td><span class="tag {{ t.status }}">{{ t.status }}</span></td>
+      <td>{{ "%.1f ms" | format(t.elapsed_ms or 0) }}</td>
+      <td>{{ t.reason or "" }}</td>
+      <td>
+        <details><summary>JSON</summary>
+          <pre>in:  {{ t.input_json }}</pre>
+          <pre>out: {{ t.output_json or "" }}</pre>
+        </details>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

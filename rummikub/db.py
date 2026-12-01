@@ -176,6 +176,11 @@ class DB:
                    FROM scores GROUP BY student_id ORDER BY total DESC, student_id"""
             ).fetchall()
 
+    def next_round_no(self) -> int:
+        with self._lock:
+            row = self.conn.execute("SELECT COALESCE(MAX(round), 0) + 1 AS n FROM games").fetchone()
+            return row["n"]
+
     def games(self, student_id: str | None = None):
         with self._lock:
             if student_id:

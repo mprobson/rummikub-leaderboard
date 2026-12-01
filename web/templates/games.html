@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Games</h1>
+<div class="card">
+  <table>
+    <tr><th>Game</th><th>Round</th><th>Table</th><th>Players</th><th>Winner</th><th>End</th><th></th></tr>
+    {% for g in games %}
+    <tr><td>{{ g.id }}</td><td>{{ g.round }}</td><td>{{ g.table_no }}</td><td>{{ g.players }}</td>
+        <td>{{ g.winner or "—" }}</td><td>{{ g.end_reason or "" }}</td>
+        <td><a href="/games/{{ g.id }}">replay</a></td></tr>
+    {% else %}
+    <tr><td colspan="7">No games yet.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

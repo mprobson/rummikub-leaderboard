@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Submit your player</h1>
+<div class="card">
+  <p>Upload a <strong>.zip with <code>run.sh</code> at its root</strong> (any language), or a single
+  <strong>.py</strong> file (auto-wrapped). Or paste a Python file. See <code>docs/PROTOCOL.md</code>
+  and the <code>examples/</code> starter code in the course repo.</p>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  {% if ok %}<p class="ok">{{ ok }}</p>{% endif %}
+  <form method="post" action="/submit" enctype="multipart/form-data">
+    <p><label>File (.zip or .py)<br><input type="file" name="file"></label></p>
+    <p>…or paste Python code:<br><textarea name="code" rows="10" placeholder="import json, sys ..."></textarea></p>
+    <p><label>Filename for pasted code<br><input type="text" name="filename" value="player.py"></label></p>
+    <button type="submit">Submit</button>
+  </form>
+</div>
+{% endblock %}

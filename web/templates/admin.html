@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Admin</h1>
+
+{% if new_student %}
+<div class="card ok">Student <strong>{{ new_student }}</strong> created. Token (show once):
+  <code>{{ new_token }}</code></div>
+{% endif %}
+
+<div class="card">
+  <h2>Configuration (config.yaml)</h2>
+  <p>time limit <code>{{ limits.time_limit_seconds }}s</code> · max cores <code>{{ limits.max_cores }}</code> ·
+     runner mode <code>{{ runner.mode }}</code> · suspend between turns <code>{{ runner.suspend_between_turns }}</code> ·
+     format <code>{{ tcfg.format }}</code> table size <code>{{ tcfg.table_size }}</code> ·
+     rounds <code>{{ tcfg.rounds }}</code> · games/round <code>{{ tcfg.games_per_round }}</code> ·
+     penalty <code>{{ tcfg.invalid_move_penalty_tiles }}</code> tiles</p>
+</div>
+
+<div class="card">
+  <h2>Run a round</h2>
+  <form method="post" action="/admin/rounds/run"><button type="submit">Run next round</button></form>
+  <table>
+    <tr><th>Job</th><th>Round</th><th>Status</th><th>Detail</th></tr>
+    {% for j in jobs %}
+    <tr><td>{{ j.id }}</td><td>{{ j.round }}</td><td>{{ j.status }}</td>
+        <td>{{ j.error or j.winners or j.players or "" }}</td></tr>
+    {% else %}
+    <tr><td colspan="4">No rounds run yet.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h2>Add student</h2>
+  <form method="post" action="/admin/students">
+    <p><input type="text" name="name" placeholder="name" required>
+       <input type="text" name="email" placeholder="email (optional)"></p>
+    <button type="submit">Add</button>
+  </form>
+  <h2>Students</h2>
+  <table>
+    <tr><th>#</th><th>Name</th><th>Email</th><th>Active submission</th></tr>
+    {% for s in students %}
+    <tr><td>{{ s.id }}</td><td>{{ s.name }}</td><td>{{ s.email or "" }}</td>
+        <td>{{ s.active_submission or "—" }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}
