@@ -1,0 +1,35 @@
+# Rummikub leaderboard — every tunable lives in this file.
+
+limits:
+  time_limit_seconds: 1.0   # wall-clock budget per turn (tweak between rounds)
+  max_cores: 2              # hard cap on cores a submission may use (Linux/cgroups)
+  max_memory_mb: 512
+  max_output_bytes: 65536   # stdout+stderr cap per turn
+  max_processes: 64         # fork-bomb guard
+
+submission:
+  entrypoint: ["bash", "run.sh"]      # run with the submission dir as cwd
+  auto_wrap_single_python_file: true  # a lone .py upload gets a generated run.sh
+
+tournament:
+  format: "round-robin"     # every student faces every other student
+  table_size: 4             # preferred seats per table (Rummikub allows 2-4)
+  games_per_round: "auto"   # "auto" = enough games for all pairs to meet;
+                            # or set an explicit number
+  rounds: 1                 # how many full round-robins to run
+  fill_empty_seats_with: "bot"   # bot | bye
+  bot_difficulty: "random-legal" # random-legal | greedy
+  scoring: "winner_takes_pot"
+  invalid_move_penalty_tiles: 3
+  initial_meld_minimum: 30
+  runner:
+    max_concurrent_games: 4   # games run in parallel on the server
+
+web:
+  host: "0.0.0.0"
+  port: 8000
+  admin_token: "change-me"  # override via env ADMIN_TOKEN in production
+
+paths:
+  submissions_dir: "submissions"
+  database: "data/leaderboard.db"
