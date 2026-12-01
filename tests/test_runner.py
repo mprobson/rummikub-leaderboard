@@ -1,4 +1,6 @@
+import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -108,6 +110,40 @@ class TestPersistentMode(RunnerBase):
         self.assertIsNone(r._proc)  # no valid ready reply
         out = r.take_turn(self.game, "g1")
         self.assertEqual(out.status, STATUS_ERROR)
+        r.end_game(game_id="g1", winner=None, scores={})
+
+
+def proc_state(pid: int) -> str:
+    """ps state of a pid; 'T' means stopped (works on macOS and Linux)."""
+    out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)],
+                         capture_output=True, text=True)
+    return out.stdout.strip()
+
+
+class TestSuspendResume(RunnerBase):
+    def test_suspend_actually_stops_persistent_process(self):
+        r = self.make_runner("persistent", FIXTURES / "persistent_spinner",
+                             time_limit_seconds=0.3)
+        r.begin_game(game_id="g1", players=self.game.players_view(), seed=3)
+        self.assertIsNotNone(r._proc)
+        pid = r._proc.proc.pid
+        r.suspend()
+        time.sleep(0.3)
+        self.assertIn("T", proc_state(pid))  # stopped
+        r.resume()
+        time.sleep(0.3)
+        self.assertNotIn("T", proc_state(pid))  # running again
+        # a turn makes the spinner burn CPU; the runner must still kill it at the limit
+        out = r.take_turn(self.game, "g1")
+        self.assertEqual(out.status, STATUS_TIMEOUT)
+        self.assertLess(out.elapsed_ms, 5000)
+        r.end_game(game_id="g1", winner=None, scores={})
+
+    def test_suspend_is_noop_in_per_turn_mode(self):
+        r = self.make_runner("per-turn", EXAMPLES / "python")
+        r.begin_game(game_id="g1", players=self.game.players_view(), seed=3)
+        r.suspend()  # must not raise or affect anything
+        r.resume()
         r.end_game(game_id="g1", winner=None, scores={})
 
 

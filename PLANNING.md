@@ -132,9 +132,11 @@ speaks a long-lived, newline-delimited JSON (NDJSON) protocol:
   `pids.max`) instead of per-turn; this also enables a whole-game CPU budget, not
   just a per-turn one — nice for a parallel-systems class.
 - **Fairness caveat:** a persistent process can compute during *opponents'* turns,
-  bounded only by the core cap. Mitigations: accept it (the cap bounds the
-  advantage), or SIGSTOP other players' processes between turns on Linux
-  (`runner.suspend_between_turns: true`).
+  bounded only by the core cap. **Control implemented:**
+  `runner.suspend_between_turns: true` (default) freezes every player except the
+  one whose turn it is — cgroup freezer (`cgroup.freeze`, catches even `setsid`
+  escapees) on Linux, `SIGSTOP` on the process group elsewhere (incl. macOS).
+  Per-turn mode needs no such control: no process exists between turns.
 - **Costs:** the runner needs async I/O and continuous stderr draining (a chatty
   child deadlocks on a full pipe), students must flush after every message (the
   classic bug — per-turn mode gets this free from process exit), and there are
@@ -196,6 +198,7 @@ tournament:
 runner:
   mode: "per-turn"                # per-turn | persistent (see §4b)
   max_concurrent_games: 4         # games run in parallel on the server
+  suspend_between_turns: true     # persistent: freeze non-current players between turns
 ```
 
 - **Scoring (winner_takes_pot):** when a player empties their hand, they gain the sum

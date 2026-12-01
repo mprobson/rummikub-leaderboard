@@ -147,8 +147,12 @@ Rules of persistent mode:
   `limits.time_limit_seconds` for each reply. On timeout (or a crash, or a
   malformed reply) your **whole process is killed** and the turn is forfeited;
   a fresh process is started for your next turn, so accumulated state is lost.
-- You may compute during *other* players' turns — your core usage is capped at
-  `limits.max_cores` the whole game (hard cap on the Linux server).
+- **Scheduling control:** with `runner.suspend_between_turns` on (the default),
+  the engine **suspends your process whenever it is not your turn** — on Linux
+  via the cgroup freezer, elsewhere via `SIGSTOP` — so you only get CPU during
+  your own turn. (In per-turn mode this is automatic: no process exists between
+  turns.) If the flag is off, you may compute during opponents' turns, bounded
+  by the `limits.max_cores` cap for the whole game.
 - See `examples/persistent-python/` for a working starter.
 
 ## Common pitfalls (especially C/C++)

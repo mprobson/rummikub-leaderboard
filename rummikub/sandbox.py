@@ -66,6 +66,21 @@ def kill_process_group(proc: subprocess.Popen):
             pass
 
 
+def suspend_process_group(pid: int):
+    """SIGSTOP a whole process group — the process gets no CPU until resumed."""
+    try:
+        os.killpg(os.getpgid(pid), signal.SIGSTOP)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def resume_process_group(pid: int):
+    try:
+        os.killpg(os.getpgid(pid), signal.SIGCONT)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
 def run_captured(argv, *, cwd, env, input_text, limits: Limits, attach=None) -> ProcResult:
     """Run `argv` once, feeding `input_text` to stdin. Enforces the wall-clock
     limit (kill process group on expiry) and caps stored stdout/stderr at
@@ -149,6 +164,12 @@ class NullCgroup:
     def attach(self, pid: int):
         pass
 
+    def freeze(self):
+        pass
+
+    def unfreeze(self):
+        pass
+
     def destroy(self):
         pass
 
@@ -174,6 +195,15 @@ class Cgroup:
     def attach(self, pid: int):
         with open(os.path.join(self.path, "cgroup.procs"), "w") as f:
             f.write(str(pid))
+
+    def freeze(self):
+        """cgroup v2 freezer: stops ALL processes in the cgroup, even ones that
+        escaped the process group via setsid. This is the hard scheduling
+        control used between turns in persistent mode."""
+        self._write("cgroup.freeze", "1")
+
+    def unfreeze(self):
+        self._write("cgroup.freeze", "0")
 
     def destroy(self):
         kill = os.path.join(self.path, "cgroup.kill")

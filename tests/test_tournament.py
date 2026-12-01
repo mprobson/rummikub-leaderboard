@@ -89,11 +89,22 @@ class TestTournament(unittest.TestCase):
 
     def test_game_submission_persistent(self):
         t, db = self.make_tournament("persistent")
+        t.cfg["runner"]["suspend_between_turns"] = True  # default; exercise explicitly
         sources = {
             "ex": ("submission", str(ROOT / "examples" / "persistent-python")),
             "b": ("bot", greedy_bot(random.Random(2))),
         }
         res = t.play_game("g3", ["ex", "b"], sources, round_no=1, table_no=0, seed=13)
+        self.assertIsNotNone(res.winner)
+
+    def test_game_submission_persistent_no_suspend(self):
+        t, db = self.make_tournament("persistent")
+        t.cfg["runner"]["suspend_between_turns"] = False
+        sources = {
+            "ex": ("submission", str(ROOT / "examples" / "persistent-python")),
+            "b": ("bot", greedy_bot(random.Random(2))),
+        }
+        res = t.play_game("g3b", ["ex", "b"], sources, round_no=1, table_no=0, seed=13)
         self.assertIsNotNone(res.winner)
 
     def test_illegal_submission_forfeits_every_turn(self):

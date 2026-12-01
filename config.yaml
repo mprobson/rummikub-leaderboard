@@ -16,6 +16,9 @@ runner:
                               # "persistent": one process per game, NDJSON protocol
                               # (init -> ready, turn -> move/draw, game_over).
   max_concurrent_games: 4     # games run in parallel on the server
+  suspend_between_turns: true # persistent mode only: freeze (cgroup freezer on
+                              # Linux, SIGSTOP elsewhere) every player except the
+                              # one whose turn it is — no compute during opponents' turns
 
 tournament:
   format: "round-robin"     # every student faces every other student

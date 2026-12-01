@@ -37,7 +37,15 @@ from .protocol import (
     parse_reply,
     turn_message,
 )
-from .sandbox import Limits, kill_process_group, make_cgroup, make_scratch, run_captured
+from .sandbox import (
+    Limits,
+    kill_process_group,
+    make_cgroup,
+    make_scratch,
+    resume_process_group,
+    run_captured,
+    suspend_process_group,
+)
 
 MODES = ("per-turn", "persistent")
 
@@ -200,6 +208,7 @@ class SubmissionRunner:
         self._proc: _PersistentProc | None = None
         self._scratch: str | None = None
         self._cgroup = None
+        self._suspended = False
 
     def _env(self) -> dict:
         env = {
@@ -263,6 +272,7 @@ class SubmissionRunner:
                                  stderr_tail=res.stderr.decode(errors="replace")[-500:])
 
         # persistent mode
+        self.resume()  # in case the tournament suspended us between turns
         if self._proc is None or not self._proc.alive:
             self._spawn(game_id, game.players_view())  # respawn after crash/timeout
         if self._proc is None:
@@ -292,7 +302,30 @@ class SubmissionRunner:
     def _stderr_tail(self) -> str:
         return self._proc.stderr_tail() if self._proc else ""
 
+    def suspend(self):
+        """Stop this player's process (it is not their turn). Persistent mode
+        only; per-turn mode has no process between turns. On Linux with cgroups
+        this freezes the whole cgroup (catches setsid escapees); otherwise it
+        SIGSTOPs the process group (works on macOS too)."""
+        if self.mode != "persistent" or self._suspended:
+            return
+        if self._cgroup is not None and self._cgroup.active:
+            self._cgroup.freeze()
+        elif self._proc is not None and self._proc.alive:
+            suspend_process_group(self._proc.proc.pid)
+        self._suspended = True
+
+    def resume(self):
+        if not self._suspended:
+            return
+        if self._cgroup is not None and self._cgroup.active:
+            self._cgroup.unfreeze()
+        elif self._proc is not None and self._proc.alive:
+            resume_process_group(self._proc.proc.pid)
+        self._suspended = False
+
     def end_game(self, *, game_id: str, winner, scores):
+        self.resume()  # a frozen process could not read game_over
         if self._proc is not None and self._proc.alive:
             try:
                 self._proc.send(game_over_message(game_id=game_id, winner=winner, scores=scores))
@@ -326,6 +359,12 @@ class BotRunner:
     def bind(self, rules: dict, limits_dict: dict):
         self._rules = rules
         self._limits_dict = limits_dict
+
+    def suspend(self):
+        pass
+
+    def resume(self):
+        pass
 
     def end_game(self, **kw):
         pass

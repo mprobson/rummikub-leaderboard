@@ -105,9 +105,21 @@ class Tournament:
         for p, r in runners.items():
             r.begin_game(game_id=game_id, players=game.players_view(), seed=seed)
         self.db.create_game(game_id, round_no, table_no, list(game.players), json.dumps(self.cfg))
+        # In persistent mode, optionally freeze every player except the one
+        # whose turn it is, so no one can compute during opponents' turns.
+        suspend = self.mode == "persistent" and bool(
+            self.cfg["runner"].get("suspend_between_turns", True)
+        )
+        if suspend:
+            for r in runners.values():
+                r.suspend()
         while not game.over and game.turn_no < self.max_turns:
             p = game.current_player
+            if suspend:
+                runners[p].resume()
             out = runners[p].take_turn(game, game_id)
+            if suspend:
+                runners[p].suspend()
             if out.status == STATUS_OK:
                 try:
                     game.play(p, out.board, out.hand)
@@ -129,6 +141,9 @@ class Tournament:
         scores = score_game(game)
         self.db.finish_game(game_id, game.winner, game.end_reason)
         self.db.add_scores(game_id, round_no, scores)
+        if suspend:
+            for r in runners.values():
+                r.resume()
         for p, r in runners.items():
             r.end_game(game_id=game_id, winner=game.winner, scores=scores)
         if verbose:
