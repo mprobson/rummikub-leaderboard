@@ -1,0 +1,265 @@
+# Rummikub Leaderboard — Planning Document
+
+**Status:** DRAFT v0.1 — for review and iteration. Nothing here is implemented yet.
+**Owner:** instructor + assistant. Edit freely; every section marked "TBD" is an open question.
+
+---
+
+## 1. Goals
+
+1. Give junior/senior undergraduates a command-line interface to implement **one Rummikub player**.
+2. The interface receives, per turn, the **current board state** and the **player's hand**, and returns the next play(s).
+3. A **backend** runs full games/tournaments between submitted players (plus baseline bots as needed).
+4. A **web frontend** where students can see the **leaderboard/scores**, **submit code**, and inspect **game logs/replays**.
+5. **Configurable resource limits** per turn: a wall-clock **time limit** (start at 1.0 s) and a **core limit** (start at 2), because the class is about parallel algorithms and systems.
+6. All limits enforced **server-side**; no move is trusted without validation.
+
+## 2. Non-goals for v1
+
+- No real-time interactive play in the browser; tournaments are run by the instructor as "rounds".
+- No persistent (long-lived) player process — v1 spawns the student program **once per turn** (simplest to sandbox and time-limit). A persistent line-based protocol can be a v2 optimization.
+- No anti-collusion measures beyond sandboxing (course context is trusted; noted in README).
+
+## 3. Architecture overview
+
+```
+Student browser ──► Web app (FastAPI + SQLite)
+                        │  leaderboard, submit code, game replay, admin
+                        ▼
+                  submissions/  (uploaded code, versioned)
+                        │
+Instructor: POST /admin/rounds/run
+                        ▼
+              Tournament runner ── spawns one sandboxed process per turn
+                        │         (time limit + core limit enforced here)
+                        ▼
+              Game engine (pure rules/validation) ──► data/leaderboard.db
+```
+
+| Component | Responsibility |
+|---|---|
+| `rummikub/engine.py` | Pure game logic: deck, board/set validation, legality of a move, win detection. No I/O. |
+| `rummikub/protocol.py` | The stdin/stdout JSON contract with student programs + examples. |
+| `rummikub/runner.py` + `sandbox.py` | Spawn the student's `run.sh` per turn with time/core/memory/output limits; capture result. |
+| `rummikub/tournament.py` | Seating, rounds, games, scoring, persistence. |
+| `rummikub/bots.py` | Baseline players (fill empty seats, test the engine). |
+| `web/app.py` | FastAPI app: pages + JSON API + admin. |
+| `config.yaml` | All tunables: time limit, cores, games per round, scoring, etc. |
+
+## 4. Player interface (the contract students code against)
+
+**Invocation:** once per turn, the engine runs the student's entrypoint with a single
+JSON document on **stdin** and reads a single JSON document from **stdout**.
+Submissions are **language-agnostic**: a submission is a zip containing a shell script
+`run.sh` at its root (any language — Python, C, Rust, … — as long as `run.sh` wires it
+up). For convenience, a single uploaded `.py` file is auto-wrapped in a generated
+`run.sh` (`python3 player.py`). The entrypoint is invoked as `bash run.sh` (avoids
+exec-bit loss in zips) with the submission directory as cwd and `HOME`/`TMPDIR`
+pointed at a fresh per-turn scratch directory.
+
+**stdin** (example):
+
+```json
+{
+  "game_id": "r1-g3",
+  "turn": 14,
+  "you": "alice",
+  "hand": ["5R", "6R", "7R", "JOKER", "11K"],
+  "board": [
+    ["3B", "4B", "5B"],
+    ["1R", "1Y", "1K"]
+  ],
+  "players": [
+    {"id": "alice", "tiles_left": 5},
+    {"id": "bot-easy", "tiles_left": 9}
+  ],
+  "rules": {"initial_meld_minimum": 30},
+  "limits": {"time_limit_seconds": 1.0, "max_cores": 2}
+}
+```
+
+Tile encoding: `"<1-13><R|B|Y|K>"` (red/blue/yellow/black) and `"JOKER"`.
+Board = list of sets; each set is a list of tiles.
+
+**stdout — either a full new state (recommended contract):**
+
+```json
+{
+  "board": [
+    ["3B", "4B", "5B", "6B"],
+    ["1R", "1Y", "1K"],
+    ["5R", "6R", "7R"]
+  ],
+  "hand": ["JOKER", "11K"]
+}
+```
+
+…or a draw: `{"draw": true}`.
+
+**Why full-board output instead of incremental plays:** it is simpler to specify
+("return any board reachable from the current one"), and trivial to validate rigorously:
+
+1. New board must be entirely valid (every set is a legal run of 3–13 or group of 3–4).
+2. Tiles are conserved: multiset(old board + old hand) == multiset(new board + new hand).
+3. At least one hand tile must have been played (otherwise it counts as a draw).
+4. A player who has not yet made an initial meld must play ≥ 30 points from their hand in that meld.
+
+Alternative considered: incremental `plays: [...]` list. More human-like, but harder
+to validate and easier to get subtly wrong — can revisit in v2.
+
+**Failure handling (configurable):** timeout, crash, invalid JSON, or illegal move ⇒
+turn forfeited and a penalty draw (`invalid_move_penalty_tiles`, default 3). Every
+outcome is logged per turn for the replay view.
+
+## 5. Limits and sandboxing (the "systems" part)
+
+All limits live in `config.yaml` so they can be tweaked between rounds:
+
+```yaml
+limits:
+  time_limit_seconds: 1.0      # wall clock per turn — start here, tweak freely
+  max_cores: 2                 # hard cap on CPU cores usable by the submission
+  max_memory_mb: 512
+  max_output_bytes: 65536      # stdout+stderr cap
+  max_processes: 64            # fork-bomb guard
+```
+
+**Enforcement design:**
+
+- **Time limit:** spawn with `start_new_session=True`; on timeout, `os.killpg()` the
+  whole process group (kills threads/children too). Partial output is discarded.
+  Measured with a monotonic clock; actual elapsed time is logged per turn.
+- **Core limit:** platform-dependent (see open question — this depends on the host OS):
+  - **Linux with cgroups v2 (preferred for production):** create a per-invocation
+    cgroup with `cpu.max = <max_cores> * 100000`, run the process in it, destroy after.
+  - **Fallback:** CPU affinity (`taskset -c` / `os.sched_setaffinity`) — softer but portable on Linux.
+  - **macOS (development only, per instructor decision):** no cgroups and no affinity
+    APIs, so no hard core cap — we rely on the wall-clock kill and document the gap.
+    Production runs on the Linux server, where the caps are hard.
+- **Other:** memory cap (cgroup `memory.max` on Linux; `ulimit -v` fallback), output
+  cap, process-count guard, no network access (seccomp/namespace on Linux; macOS:
+  documented limitation), read-only filesystem except a small tmp scratch dir, run as
+  an unprivileged user.
+
+## 6. Tournament engine and scoring
+
+```yaml
+tournament:
+  format: "round-robin"           # every student faces every other student
+  table_size: 4                   # preferred seats per table (Rummikub allows 2-4)
+  games_per_round: "auto"         # auto = enough games for all pairs to meet;
+                                  # or set an explicit number — easy to tweak
+  rounds: 1                       # how many full round-robins to run (variance)
+  fill_empty_seats_with: "bot"    # bot | bye (only if a table can't be filled)
+  bot_difficulty: "random-legal"  # random-legal | greedy
+  scoring: "winner_takes_pot"     # standard Rummikub scoring
+  invalid_move_penalty_tiles: 3
+  initial_meld_minimum: 30
+  runner:
+    max_concurrent_games: 4       # games run in parallel on the server
+```
+
+- **Scoring (winner_takes_pot):** when a player empties their hand, they gain the sum
+  of all opponents' remaining tile values (joker = 30); each opponent loses their own
+  remaining value. Standings = cumulative points across all games in all rounds.
+- **Seating (round-robin):** a circle-method scheduler arranges tables of up to
+  `table_size` seats so that over a round every pair of students shares a table at
+  least once when feasible; `games_per_round: auto` derives the game count from the
+  roster (an explicit number also works). Tables that can't be filled with students
+  get a bot per `fill_empty_seats_with`.
+- **Persistence:** every game and every turn (input, output, status, elapsed ms) is
+  stored in SQLite so the web UI can replay any game.
+
+## 7. Web application
+
+**Stack:** FastAPI + SQLite + Jinja2 server-rendered templates + a little vanilla JS.
+No frontend build step — easy to run on a course server.
+
+| Route | Purpose |
+|---|---|
+| `GET /` | Leaderboard: standings, per-round breakdown, links to games |
+| `GET /submit`, `POST /submit` | Upload code (file or paste) — stored versioned, one active |
+| `GET /submissions` | Student's own submissions + validation status |
+| `GET /games`, `GET /games/{id}` | List and turn-by-turn replay of games (board states, plays, timeouts/violations, timings) |
+| `GET /api/leaderboard` | JSON leaderboard (for embedding elsewhere) |
+| `GET /admin`, `POST /admin/rounds/run`, `POST /admin/students` | Instructor: run a round, manage roster (token-protected) |
+
+**Auth:** instructor-issued tokens. Each student is given a secret token (generated
+via the admin endpoint); they log in once with name + token and receive a session
+cookie. Tokens are stored hashed. Admin routes are protected by a separate admin
+token from `config.yaml`.
+
+## 8. Data model (SQLite, `data/leaderboard.db`)
+
+```sql
+students(id, name, email UNIQUE, token_hash, created_at)
+submissions(id, student_id, filename, code TEXT, created_at, is_active)
+games(id, round, table_no, started_at, finished_at, winner_id, config_snapshot)
+turns(id, game_id, turn_no, player_id, input_json, output_json,
+      status,            -- ok | draw | timeout | invalid | error
+      elapsed_ms)
+scores(student_id, round, game_id, points)
+```
+
+## 9. Proposed repo layout
+
+```
+rummikub-leaderboard/
+├── PLANNING.md            ← this document
+├── config.yaml            ← all tunables (time limit, cores, rounds, scoring)
+├── README.md              ← how to run
+├── requirements.txt
+├── rummikub/
+│   ├── tiles.py           ← tile encoding, deck, values
+│   ├── engine.py          ← rules + move legality (pure, unit-tested)
+│   ├── protocol.py        ← stdin/stdout JSON contract + examples
+│   ├── sandbox.py         ← cgroups/affinity/timeout/memory enforcement
+│   ├── runner.py          ← per-turn invocation of one player
+│   ├── tournament.py      ← seating, rounds, games, scoring
+│   ├── bots.py            ← baseline players
+│   └── db.py              ← SQLite layer
+├── web/
+│   ├── app.py             ← FastAPI routes
+│   ├── templates/         ← leaderboard.html, submit.html, game.html, ...
+│   └── static/            ← minimal css/js
+├── submissions/           ← extracted zips: <student>/<submission-id>/run.sh (gitignored)
+├── data/                  ← leaderboard.db (gitignored)
+├── docs/
+│   └── PROTOCOL.md        ← student-facing spec of the interface
+└── tests/
+    ├── test_engine.py
+    ├── test_protocol.py
+    └── test_runner.py    ← incl. "does the 1 s timeout actually kill?" tests
+```
+
+## 10. Security and fairness notes
+
+- Student code is **untrusted**: sandboxed per turn as above; never run on the web
+  process itself.
+- The web app only exposes a student's own submissions/logs to that student (auth TBD).
+- Config snapshot stored per game so results are reproducible and auditable.
+- Known v1 gaps: on the macOS dev host there is no hard core cap and network isolation
+  is best-effort; production on the Linux server gets cgroups-enforced caps.
+
+## 11. Decisions log (resolved with the instructor)
+
+1. **Language/format:** any language — zip with a `run.sh` entrypoint; a single
+   uploaded `.py` is auto-wrapped. Resolved.
+2. **Hosting:** Linux server in production (cgroups v2 gives *hard* core caps);
+   macOS is for development only and gets best-effort limits (wall-clock kill only).
+   Resolved.
+3. **Auth:** instructor-issued tokens; name + token login, session cookie, hashed
+   storage. Resolved.
+4. **Tournament:** round-robin — everyone plays everyone; preferred table size 4,
+   `games_per_round: auto` derived from the roster, unfilled seats get a baseline bot,
+   winner-takes-pot scoring. Resolved — all still one-line changes in `config.yaml`.
+
+Tunables you plan to tweak later: `time_limit_seconds` (start 1.0), `max_cores`
+(start 2), and the games-per-round / rounds counts.
+
+## 12. Suggested build order
+
+1. **M1 — Engine + protocol + tests**: rules and legality fully unit-tested; `PROTOCOL.md` written for students.
+2. **M2 — Runner with limits + bots + CLI tournament**: prove the 1 s timeout and core cap actually bite (tests included).
+3. **M3 — Web app**: submissions, leaderboard, game replay; auth per your answer.
+4. **M4 — Admin round runner + student docs + sample bot**, then a full dry-run tournament.
