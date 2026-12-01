@@ -22,10 +22,11 @@ Copy one, rename it, and replace the strategy with your own algorithm.
 From the example's directory:
 
 ```bash
-echo '{"game_id":"test","turn":0,"you":"me","you_melded":false,"hand":["5R","6R","7R","1K"],"board":[],"players":[{"id":"me","tiles_left":4}],"rules":{"initial_meld_minimum":30},"limits":{"time_limit_seconds":1.0,"max_cores":2}}' | bash run.sh
+bash run.sh < ../demo-input.json
 ```
 
-You should get one JSON document back (a move or `{"draw": true}`).
+You should get one JSON document back — for the demo input, a move:
+`{"board": [["8R","9R","10R","11R"]], "hand": ["1K"]}`.
 
 ## 3. Submit
 
@@ -35,6 +36,14 @@ instructor), then on the **Submit** page upload:
 - a **zip** containing `run.sh` at its root (any language — `run.sh` reads one
   JSON turn from stdin and writes one JSON move to stdout), or
 - a single **`.py`** file (auto-wrapped), or paste Python code.
+
+For compiled languages, package from your project directory so `run.sh` lands at
+the zip root:
+
+```bash
+cd my-player        # contains run.sh, player.c, vendor/...
+zip -r ../submission.zip .
+```
 
 Only your **latest** submission is active. You can see all your submissions on
 **My submissions**.
@@ -64,3 +73,19 @@ every turn of every game — your move, its legality, and how long it took.
 - Compiled languages: compile once into `$TMPDIR` and cache the binary there
   (see `examples/c/run.sh`) so compile time isn't charged to every turn.
 - The replay page shows the exact stdin your program received — use it to debug.
+
+## First milestone
+
+Submit the **unmodified starter** first. After the instructor runs round 1, you
+should appear on the leaderboard. Then replace the strategy with your own.
+
+## FAQ
+
+- **"timeout" on the replay page** — your program exceeded the per-turn wall-clock
+  limit (1.0 s) and was killed; the turn was forfeited. Optimize, or parallelize
+  within the core cap (2).
+- **"invalid"** — the engine rejected your move: check the legality rules in
+  PROTOCOL.md (valid sets, tile conservation, ≥ 30-point initial meld). The
+  replay shows the exact board/hand you returned.
+- **"error"** — crash, non-zero exit, or malformed JSON on stdout. stdout must be
+  exactly one JSON document; debug output goes to stderr.

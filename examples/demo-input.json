@@ -1,0 +1,11 @@
+{
+  "game_id": "demo",
+  "turn": 0,
+  "you": "me",
+  "you_melded": false,
+  "hand": ["8R", "9R", "10R", "11R", "1K"],
+  "board": [],
+  "players": [{"id": "me", "tiles_left": 5}],
+  "rules": {"initial_meld_minimum": 30},
+  "limits": {"time_limit_seconds": 1.0, "max_cores": 2}
+}

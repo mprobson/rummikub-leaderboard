@@ -18,11 +18,11 @@ The tournament's `runner.mode` config selects how submissions are executed;
 The vendored libraries are single-file and carry their MIT license in their
 own headers. Copy the `vendor/` directory into your submission if you use them.
 
-Test one locally (from its directory):
+Test one locally (from its directory) with the shipped demo turn:
 
 ```bash
 cd examples/cpp
-echo '{"game_id":"test","turn":0,"you":"me","you_melded":false,"hand":["5R","6R","7R","1K"],"board":[],"players":[{"id":"me","tiles_left":4}],"rules":{"initial_meld_minimum":30},"limits":{"time_limit_seconds":1.0,"max_cores":2}}' | bash run.sh
+bash run.sh < ../demo-input.json
 ```
 
 Note for compiled languages: `run.sh` compiles into `$TMPDIR` (the writable
