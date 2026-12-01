@@ -1,0 +1,133 @@
+import random
+import tempfile
+import unittest
+from itertools import combinations
+from pathlib import Path
+
+from rummikub.bots import greedy_bot, random_legal_bot
+from rummikub.config import load_config
+from rummikub.db import DB
+from rummikub.tournament import Tournament, schedule_round_robin
+
+ROOT = Path(__file__).resolve().parent.parent
+FIXTURES = ROOT / "tests" / "fixtures"
+
+
+def make_test_config(tmp: Path, mode="per-turn") -> dict:
+    cfg = load_config(str(ROOT / "config.yaml"))
+    cfg["paths"]["database"] = str(tmp / "test.db")
+    cfg["paths"]["scratch_dir"] = str(tmp / "scratch")
+    cfg["runner"]["mode"] = mode
+    cfg["runner"]["max_concurrent_games"] = 1
+    cfg["limits"]["time_limit_seconds"] = 5.0
+    cfg["tournament"]["max_turns"] = 80  # keep games short; stock exhaustion ends them anyway
+    return cfg
+
+
+class TestSchedule(unittest.TestCase):
+    def test_all_pairs_covered_auto(self):
+        for n in (2, 3, 4, 5, 6, 7, 8):
+            players = [f"p{i}" for i in range(n)]
+            sched = schedule_round_robin(players, table_size=4, rounds="auto")
+            covered = set()
+            for rnd in sched:
+                for table in rnd:
+                    for pair in combinations(table, 2):
+                        covered.add(frozenset(pair))
+            all_pairs = {frozenset(p) for p in combinations(players, 2)}
+            self.assertEqual(covered, all_pairs, f"n={n}")
+
+    def test_table_sizes_and_explicit_rounds(self):
+        sched = schedule_round_robin([f"p{i}" for i in range(6)], 4, rounds=2)
+        self.assertEqual(len(sched), 2)
+        for rnd in sched:
+            for table in rnd:
+                self.assertTrue(2 <= len(table) <= 4)
+
+
+class TestTournament(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.tmp_path = Path(self.tmp.name)
+
+    def make_tournament(self, mode="per-turn"):
+        cfg = make_test_config(self.tmp_path, mode)
+        db = DB(cfg["paths"]["database"])
+        self.addCleanup(db.close)
+        return Tournament(cfg, db), db
+
+    def test_full_game_two_bots_zero_sum_and_logged(self):
+        t, db = self.make_tournament()
+        sources = {
+            "a": ("bot", random_legal_bot(random.Random(1))),
+            "b": ("bot", greedy_bot(random.Random(2))),
+        }
+        res = t.play_game("g1", ["a", "b"], sources, round_no=1, table_no=0, seed=7)
+        self.assertIsNotNone(res.winner)
+        if res.end_reason == "emptied hand":
+            self.assertEqual(sum(res.scores.values()), 0)  # zero-sum when someone goes out
+        else:
+            self.assertLessEqual(sum(res.scores.values()), 0)  # stock/turn-limit ending
+        game_row = db.get_game("g1")
+        self.assertEqual(game_row["winner"], res.winner)
+        self.assertIsNotNone(game_row["finished_at"])
+        self.assertGreater(len(db.turns("g1")), 0)
+        standings = {r["student_id"]: r["total"] for r in db.standings()}
+        self.assertEqual(standings, res.scores)
+
+    def test_game_submission_per_turn(self):
+        t, db = self.make_tournament("per-turn")
+        sources = {
+            "ex": ("submission", str(ROOT / "examples" / "python")),
+            "b": ("bot", greedy_bot(random.Random(2))),
+        }
+        res = t.play_game("g2", ["ex", "b"], sources, round_no=1, table_no=0, seed=11)
+        self.assertIsNotNone(res.winner)
+        statuses = {row["status"] for row in db.turns("g2")}
+        self.assertLessEqual(statuses, {"ok", "draw", "invalid", "error", "timeout"})
+
+    def test_game_submission_persistent(self):
+        t, db = self.make_tournament("persistent")
+        sources = {
+            "ex": ("submission", str(ROOT / "examples" / "persistent-python")),
+            "b": ("bot", greedy_bot(random.Random(2))),
+        }
+        res = t.play_game("g3", ["ex", "b"], sources, round_no=1, table_no=0, seed=13)
+        self.assertIsNotNone(res.winner)
+
+    def test_illegal_submission_forfeits_every_turn(self):
+        t, db = self.make_tournament("per-turn")
+        sources = {
+            "bad": ("submission", str(FIXTURES / "illegal_move")),
+            "b": ("bot", greedy_bot(random.Random(3))),
+        }
+        res = t.play_game("g4", ["bad", "b"], sources, round_no=1, table_no=0, seed=17)
+        self.assertIsNotNone(res.winner)
+        bad_turns = [row for row in db.turns("g4") if row["player_id"] == "bad"]
+        self.assertGreater(len(bad_turns), 0)
+        self.assertTrue(all(row["status"] == "invalid" for row in bad_turns))
+
+    def test_timeout_submission(self):
+        t, db = self.make_tournament("per-turn")
+        t.limits.time_limit_seconds = 0.3
+        sources = {
+            "slow": ("submission", str(FIXTURES / "sleeper")),
+            "b": ("bot", greedy_bot(random.Random(4))),
+        }
+        res = t.play_game("g5", ["slow", "b"], sources, round_no=1, table_no=0, seed=19)
+        self.assertIsNotNone(res.winner)
+        slow_turns = [row for row in db.turns("g5") if row["player_id"] == "slow"]
+        self.assertGreater(len(slow_turns), 0)
+        self.assertTrue(all(row["status"] == "timeout" for row in slow_turns))
+
+    def test_run_round_lone_student_gets_bot(self):
+        t, db = self.make_tournament("per-turn")
+        results = t.run_round(1, {"solo": str(ROOT / "examples" / "python")})
+        self.assertEqual(len(results), 1)
+        self.assertEqual(len(results[0].players), 2)  # student + bot fill
+        self.assertIn("solo", results[0].scores)
+
+
+if __name__ == "__main__":
+    unittest.main()

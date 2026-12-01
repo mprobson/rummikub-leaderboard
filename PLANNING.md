@@ -17,7 +17,7 @@
 ## 2. Non-goals for v1
 
 - No real-time interactive play in the browser; tournaments are run by the instructor as "rounds".
-- No persistent (long-lived) player process — v1 spawns the student program **once per turn** (simplest to sandbox and time-limit). A persistent line-based protocol can be a v2 optimization.
+- v1 default spawns the student program **once per turn** (simplest to sandbox and time-limit); a persistent-process mode is analyzed in §4b and available as a config option (`runner.mode`) from M2.
 - No anti-collusion measures beyond sandboxing (course context is trusted; noted in README).
 
 ## 3. Architecture overview
@@ -112,6 +112,42 @@ to validate and easier to get subtly wrong — can revisit in v2.
 turn forfeited and a penalty draw (`invalid_move_penalty_tiles`, default 3). Every
 outcome is logged per turn for the replay view.
 
+## 4b. Execution model: per-turn spawn vs. persistent process (analysis)
+
+**Default (v1): per-turn spawn** — one process per turn, one JSON document in/out,
+then exit. Strict fairness by construction (no compute outside your own turn),
+trivial sandboxing and timeout (kill the process group), easy logging/replay.
+
+**Alternative: persistent process** — the runner starts `run.sh` once per game and
+speaks a long-lived, newline-delimited JSON (NDJSON) protocol:
+`init` → `ready`, then per turn `turn` → `move`/`draw`, finally `game_over` → exit.
+
+- **Framing:** one compact JSON object per line (JSON escapes newlines inside
+  strings, so single-line JSON is always safe); length-prefixed frames are the
+  more robust variant if we ever want binary payloads.
+- **Deadline:** the engine reads one line with a timeout (select/poll or asyncio).
+  On timeout it kills the process group, forfeits the turn, and respawns a fresh
+  process next turn — a timeout costs the player their accumulated state.
+- **Limits:** one cgroup per player *per game* (`cpu.max`, `memory.max`,
+  `pids.max`) instead of per-turn; this also enables a whole-game CPU budget, not
+  just a per-turn one — nice for a parallel-systems class.
+- **Fairness caveat:** a persistent process can compute during *opponents'* turns,
+  bounded only by the core cap. Mitigations: accept it (the cap bounds the
+  advantage), or SIGSTOP other players' processes between turns on Linux
+  (`runner.suspend_between_turns: true`).
+- **Costs:** the runner needs async I/O and continuous stderr draining (a chatty
+  child deadlocks on a full pipe), students must flush after every message (the
+  classic bug — per-turn mode gets this free from process exit), and there are
+  more failure modes (hang mid-game, partial lines, early exit, zombies).
+  **Win:** interpreter/compile startup is paid once per game instead of once per
+  turn — significant for Python students under a 1 s limit.
+
+**Decision (resolved):** both modes are implemented in M2 behind
+`runner.mode: "per-turn" | "persistent"` (per-turn remains the default).
+Persistent mode uses NDJSON envelopes (`init`/`ready`, `turn`/`move`|`draw`,
+`game_over`); a timeout kills and respawns the process (state lost). The protocol
+layer isolates framing, so the change is contained to `runner.py`/`sandbox.py`.
+
 ## 5. Limits and sandboxing (the "systems" part)
 
 All limits live in `config.yaml` so they can be tweaked between rounds:
@@ -148,16 +184,18 @@ limits:
 tournament:
   format: "round-robin"           # every student faces every other student
   table_size: 4                   # preferred seats per table (Rummikub allows 2-4)
-  games_per_round: "auto"         # auto = enough games for all pairs to meet;
+  games_per_round: 1              # games each player plays per round
+  rounds: "auto"                  # auto = enough rounds for every pair to meet;
                                   # or set an explicit number — easy to tweak
-  rounds: 1                       # how many full round-robins to run (variance)
   fill_empty_seats_with: "bot"    # bot | bye (only if a table can't be filled)
   bot_difficulty: "random-legal"  # random-legal | greedy
   scoring: "winner_takes_pot"     # standard Rummikub scoring
   invalid_move_penalty_tiles: 3
   initial_meld_minimum: 30
-  runner:
-    max_concurrent_games: 4       # games run in parallel on the server
+  max_turns: 2000
+runner:
+  mode: "per-turn"                # per-turn | persistent (see §4b)
+  max_concurrent_games: 4         # games run in parallel on the server
 ```
 
 - **Scoring (winner_takes_pot):** when a player empties their hand, they gain the sum
@@ -210,16 +248,18 @@ rummikub-leaderboard/
 ├── config.yaml            ← all tunables (time limit, cores, rounds, scoring)
 ├── README.md              ← how to run
 ├── pyproject.toml + uv.lock  ← reproducible env via `uv sync`
-├── examples/             ← starter players (Python, C, C++) with vendored JSON libs
+├── examples/             ← starter players (per-turn Python/C/C++, persistent Python)
 ├── rummikub/
 │   ├── tiles.py           ← tile encoding, deck, values
 │   ├── engine.py          ← rules + move legality (pure, unit-tested)
-│   ├── protocol.py        ← stdin/stdout JSON contract + examples
-│   ├── sandbox.py         ← cgroups/affinity/timeout/memory enforcement
-│   ├── runner.py          ← per-turn invocation of one player
-│   ├── tournament.py      ← seating, rounds, games, scoring
-│   ├── bots.py            ← baseline players
-│   └── db.py              ← SQLite layer
+│   ├── protocol.py        ← JSON contract, both modes (per-turn + NDJSON envelopes)
+│   ├── config.py          ← config.yaml loading + defaults + env overrides
+│   ├── sandbox.py         ← timeout kill, output caps, cgroups v2 core/memory caps
+│   ├── runner.py          ← per-turn AND persistent execution of one player
+│   ├── tournament.py      ← round-robin scheduler, game loop, scoring
+│   ├── bots.py            ← baseline players (random-legal, greedy)
+│   ├── db.py              ← SQLite layer
+│   └── cli.py             ← instructor CLI: add-student/submit/run-round/standings/demo
 ├── web/
 │   ├── app.py             ← FastAPI routes
 │   ├── templates/         ← leaderboard.html, submit.html, game.html, ...
@@ -267,6 +307,8 @@ Tunables you plan to tweak later: `time_limit_seconds` (start 1.0), `max_cores`
 ## 12. Suggested build order
 
 1. **M1 — Engine + protocol + tests**: rules and legality fully unit-tested; `PROTOCOL.md` written for students.
-2. **M2 — Runner with limits + bots + CLI tournament**: prove the 1 s timeout and core cap actually bite (tests included).
+2. **M2 — Runner with limits (both modes) + bots + CLI tournament**: prove the 1 s
+   timeout and core cap actually bite (tests included); `python -m rummikub.cli demo`
+   is the playable smoke test.
 3. **M3 — Web app**: submissions, leaderboard, game replay; auth per your answer.
 4. **M4 — Admin round runner + student docs + sample bot**, then a full dry-run tournament.

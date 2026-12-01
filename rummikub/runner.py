@@ -1,0 +1,344 @@
+"""Runs one player's code turn by turn, in per-turn or persistent mode.
+
+- per-turn: spawn the entrypoint each turn, one JSON doc in/out (run_captured).
+- persistent: one long-lived process per game speaking newline-delimited JSON
+  (init -> ready, turn -> move/draw, game_over -> exit). A timeout or protocol
+  violation kills the process; it is respawned fresh on the next turn (the
+  player loses its accumulated in-memory state — that is the enforcement story).
+
+Both modes classify every turn as ok / draw / invalid / error / timeout using
+the engine, so the tournament can apply moves and penalties safely.
+"""
+from __future__ import annotations
+
+import json
+import os
+import queue
+import shutil
+import subprocess
+import threading
+from dataclasses import dataclass
+
+from . import protocol
+from .engine import Game, check_move
+from .protocol import (
+    MSG_DRAW,
+    MSG_MOVE,
+    MSG_READY,
+    STATUS_DRAW,
+    STATUS_ERROR,
+    STATUS_INVALID,
+    STATUS_OK,
+    STATUS_TIMEOUT,
+    ProtocolError,
+    game_over_message,
+    init_message,
+    parse_player_output,
+    parse_reply,
+    turn_message,
+)
+from .sandbox import Limits, kill_process_group, make_cgroup, make_scratch, run_captured
+
+MODES = ("per-turn", "persistent")
+
+
+@dataclass
+class TurnOutcome:
+    status: str
+    input_doc: dict
+    board: list | None = None
+    hand: list | None = None
+    reason: str = ""
+    elapsed_ms: float = 0.0
+    raw_stdout: str = ""
+    stderr_tail: str = ""
+
+
+def turn_doc_for(game: Game, game_id: str, player_id: str, rules: dict, limits_dict: dict) -> dict:
+    return protocol._turn_doc(
+        game_id=game_id,
+        turn=game.turn_no,
+        player_id=player_id,
+        you_melded=player_id in game.melded,
+        board=game.board,
+        hand=game.hands[player_id],
+        players=game.players_view(),
+        rules=rules,
+        limits=limits_dict,
+    )
+
+
+def classify_move(game: Game, player_id: str, input_doc: dict, board, hand, **kw) -> TurnOutcome:
+    """Engine-check a parsed move; returns ok or invalid."""
+    ok, reason, _ = check_move(
+        game.board, game.hands[player_id], board, hand,
+        has_melded=player_id in game.melded,
+        initial_meld_min=game.config.initial_meld_min,
+    )
+    status = STATUS_OK if ok else STATUS_INVALID
+    return TurnOutcome(status, input_doc, board=board if ok else None,
+                       hand=hand if ok else None, reason=reason, **kw)
+
+
+def classify_text(game: Game, player_id: str, input_doc: dict, text: str, **kw) -> TurnOutcome:
+    """Classify raw per-turn stdout (bare {"draw"} / {"board","hand"} doc)."""
+    try:
+        status, board, hand = parse_player_output(text)
+    except ProtocolError as exc:
+        return TurnOutcome(STATUS_ERROR, input_doc, reason=str(exc),
+                           raw_stdout=text[-500:], **kw)
+    if status == STATUS_DRAW:
+        return TurnOutcome(STATUS_DRAW, input_doc, raw_stdout=text[-500:], **kw)
+    return classify_move(game, player_id, input_doc, board, hand,
+                         raw_stdout=text[-500:], **kw)
+
+
+class _PersistentProc:
+    """A long-lived child process speaking NDJSON; stdout/stderr are pumped by
+    daemon threads so a chatty child can never deadlock on a full pipe."""
+
+    def __init__(self, argv, *, cwd, env, limits: Limits, attach=None):
+        self.limits = limits
+        self.proc = subprocess.Popen(
+            argv, cwd=cwd, env=env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+        if attach is not None:
+            try:
+                attach(self.proc.pid)
+            except Exception:
+                pass
+        self._lines: queue.Queue = queue.Queue()
+        self._stderr = bytearray()
+        self._linebuf = bytearray()
+        self._lock = threading.Lock()
+        self._threads = [
+            threading.Thread(target=self._pump, args=(self.proc.stdout, True), daemon=True),
+            threading.Thread(target=self._pump, args=(self.proc.stderr, False), daemon=True),
+        ]
+        for t in self._threads:
+            t.start()
+
+    def _pump(self, stream, is_stdout: bool):
+        cap = self.limits.max_output_bytes
+        total = 0
+        while True:
+            # os.read on the raw fd returns as soon as ANY data is available;
+            # BufferedReader.read(n) would block until n bytes or EOF.
+            chunk = os.read(stream.fileno(), 65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > cap and is_stdout:
+                self.kill()  # output cap exceeded
+                break
+            if is_stdout:
+                with self._lock:
+                    self._linebuf.extend(chunk)
+                    while True:
+                        i = self._linebuf.find(b"\n")
+                        if i < 0:
+                            break
+                        line = bytes(self._linebuf[:i])
+                        del self._linebuf[: i + 1]
+                        self._lines.put(line.decode(errors="replace"))
+            elif len(self._stderr) < cap:
+                self._stderr.extend(chunk[: cap - len(self._stderr)])
+        if is_stdout:
+            self._lines.put(None)  # EOF sentinel
+
+    def send(self, doc: dict):
+        self.proc.stdin.write((json.dumps(doc) + "\n").encode())
+        self.proc.stdin.flush()
+
+    def recv(self, timeout: float) -> str | None:
+        """Next stdout line, or None on timeout/EOF."""
+        try:
+            return self._lines.get(timeout=timeout)
+        except queue.Empty:
+            return None
+
+    def stderr_tail(self, n: int = 500) -> str:
+        return bytes(self._stderr[-n:]).decode(errors="replace")
+
+    @property
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def wait_exit(self, grace: float = 2.0):
+        try:
+            self.proc.wait(timeout=grace)
+        except subprocess.TimeoutExpired:
+            self.kill()
+
+    def kill(self):
+        kill_process_group(self.proc)
+        try:
+            self.proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+class SubmissionRunner:
+    """Runs one student submission across a whole game in the configured mode."""
+
+    def __init__(self, player_id: str, submission_dir: str, *, mode: str,
+                 limits: Limits, rules: dict, scratch_root: str,
+                 entrypoint=("bash", "run.sh"), env_extra: dict | None = None):
+        if mode not in MODES:
+            raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
+        self.player_id = player_id
+        self.submission_dir = submission_dir
+        self.mode = mode
+        self.limits = limits
+        self.rules = rules
+        self.limits_dict = limits.as_dict()
+        self.scratch_root = scratch_root
+        self.entrypoint = list(entrypoint)
+        self.env_extra = env_extra or {}
+        self._proc: _PersistentProc | None = None
+        self._scratch: str | None = None
+        self._cgroup = None
+
+    def _env(self) -> dict:
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": self._scratch or "/tmp",
+            "TMPDIR": self._scratch or "/tmp",
+            "LANG": "C.UTF-8",
+        }
+        env.update(self.env_extra)
+        return env
+
+    def begin_game(self, *, game_id: str, players: list, seed: int | None = None):
+        self._scratch = make_scratch(self.scratch_root, f"{game_id}-{self.player_id}")
+        self._cgroup = make_cgroup(f"{game_id}-{self.player_id}", self.limits)
+        if self.mode == "persistent":
+            self._spawn(game_id, players)
+
+    def _spawn(self, game_id: str, players: list):
+        self._kill_proc()
+        self._proc = _PersistentProc(
+            self.entrypoint, cwd=self.submission_dir, env=self._env(),
+            limits=self.limits, attach=self._cgroup.attach if self._cgroup else None,
+        )
+        try:
+            self._proc.send(init_message(
+                player_id=self.player_id, game_id=game_id, players=players,
+                rules=self.rules, limits=self.limits_dict))
+            reply = self._proc.recv(self.limits.time_limit_seconds)
+            kind, _ = parse_reply(reply) if reply is not None else (None, None)
+            if kind != MSG_READY:
+                raise ProtocolError(f"no ready reply (got {reply!r})")
+        except (ProtocolError, OSError, BrokenPipeError):
+            self._kill_proc()
+
+    def _kill_proc(self):
+        if self._proc is not None:
+            self._proc.kill()
+            self._proc = None
+
+    def take_turn(self, game: Game, game_id: str) -> TurnOutcome:
+        fields = dict(
+            game_id=game_id, turn=game.turn_no, player_id=self.player_id,
+            you_melded=self.player_id in game.melded, board=game.board,
+            hand=game.hands[self.player_id], players=game.players_view(),
+            rules=self.rules, limits=self.limits_dict,
+        )
+        doc = protocol._turn_doc(**fields)
+        if self.mode == "per-turn":
+            res = run_captured(
+                self.entrypoint, cwd=self.submission_dir, env=self._env(),
+                input_text=json.dumps(doc), limits=self.limits,
+                attach=self._cgroup.attach if self._cgroup else None,
+            )
+            if res.timed_out:
+                return TurnOutcome(STATUS_TIMEOUT, doc, reason="time limit exceeded",
+                                   elapsed_ms=res.elapsed_ms,
+                                   stderr_tail=res.stderr.decode(errors="replace")[-500:])
+            return classify_text(game, self.player_id, doc,
+                                 res.stdout.decode(errors="replace"),
+                                 elapsed_ms=res.elapsed_ms,
+                                 stderr_tail=res.stderr.decode(errors="replace")[-500:])
+
+        # persistent mode
+        if self._proc is None or not self._proc.alive:
+            self._spawn(game_id, game.players_view())  # respawn after crash/timeout
+        if self._proc is None:
+            return TurnOutcome(STATUS_ERROR, doc, reason="failed to start process")
+        try:
+            self._proc.send(turn_message(**fields))
+        except (BrokenPipeError, OSError) as exc:
+            self._kill_proc()
+            return TurnOutcome(STATUS_ERROR, doc, reason=f"process died: {exc}")
+        line = self._proc.recv(self.limits.time_limit_seconds)
+        if line is None:
+            was_alive = self._proc.alive
+            self._kill_proc()
+            status = STATUS_TIMEOUT if was_alive else STATUS_ERROR
+            reason = "time limit exceeded" if was_alive else "process exited"
+            return TurnOutcome(status, doc, reason=reason, stderr_tail=self._stderr_tail())
+        try:
+            kind, payload = parse_reply(line)
+        except ProtocolError as exc:
+            self._kill_proc()
+            return TurnOutcome(STATUS_ERROR, doc, reason=str(exc), raw_stdout=line[:500])
+        if kind == MSG_DRAW:
+            return TurnOutcome(STATUS_DRAW, doc, raw_stdout=line[:500])
+        board, hand = payload
+        return classify_move(game, self.player_id, doc, board, hand, raw_stdout=line[:500])
+
+    def _stderr_tail(self) -> str:
+        return self._proc.stderr_tail() if self._proc else ""
+
+    def end_game(self, *, game_id: str, winner, scores):
+        if self._proc is not None and self._proc.alive:
+            try:
+                self._proc.send(game_over_message(game_id=game_id, winner=winner, scores=scores))
+                self._proc.wait_exit(grace=2.0)
+            except (OSError, BrokenPipeError):
+                pass
+        self._kill_proc()
+        if self._cgroup is not None:
+            self._cgroup.destroy()
+            self._cgroup = None
+        if self._scratch is not None:
+            shutil.rmtree(self._scratch, ignore_errors=True)
+            self._scratch = None
+
+
+class BotRunner:
+    """In-process baseline player with the same runner interface (no limits)."""
+
+    def __init__(self, player_id: str, fn):
+        self.player_id = player_id
+        self.fn = fn
+
+    def begin_game(self, **kw):
+        pass
+
+    def take_turn(self, game: Game, game_id: str) -> TurnOutcome:
+        doc = turn_doc_for(game, game_id, self.player_id, self._rules, self._limits_dict)
+        reply = self.fn(doc)
+        return classify_text(game, self.player_id, doc, json.dumps(reply))
+
+    def bind(self, rules: dict, limits_dict: dict):
+        self._rules = rules
+        self._limits_dict = limits_dict
+
+    def end_game(self, **kw):
+        pass
+
+
+def make_runner(player_id: str, source: tuple, *, mode: str, limits: Limits,
+                rules: dict, limits_dict: dict, scratch_root: str,
+                entrypoint=("bash", "run.sh")):
+    """source is ("bot", fn) or ("submission", dir)."""
+    kind, ref = source
+    if kind == "bot":
+        r = BotRunner(player_id, ref)
+        r.bind(rules, limits_dict)
+        return r
+    return SubmissionRunner(player_id, ref, mode=mode, limits=limits, rules=rules,
+                            scratch_root=scratch_root, entrypoint=entrypoint)

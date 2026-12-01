@@ -11,19 +11,24 @@ submission:
   entrypoint: ["bash", "run.sh"]      # run with the submission dir as cwd
   auto_wrap_single_python_file: true  # a lone .py upload gets a generated run.sh
 
+runner:
+  mode: "per-turn"            # "per-turn": spawn per turn, one JSON doc in/out.
+                              # "persistent": one process per game, NDJSON protocol
+                              # (init -> ready, turn -> move/draw, game_over).
+  max_concurrent_games: 4     # games run in parallel on the server
+
 tournament:
   format: "round-robin"     # every student faces every other student
   table_size: 4             # preferred seats per table (Rummikub allows 2-4)
-  games_per_round: "auto"   # "auto" = enough games for all pairs to meet;
+  games_per_round: 1        # games each player plays per round
+  rounds: "auto"            # "auto" = enough rounds for every pair to meet;
                             # or set an explicit number
-  rounds: 1                 # how many full round-robins to run
   fill_empty_seats_with: "bot"   # bot | bye
   bot_difficulty: "random-legal" # random-legal | greedy
   scoring: "winner_takes_pot"
   invalid_move_penalty_tiles: 3
   initial_meld_minimum: 30
-  runner:
-    max_concurrent_games: 4   # games run in parallel on the server
+  max_turns: 2000               # safety cap; lowest hand total wins if reached
 
 web:
   host: "0.0.0.0"
@@ -33,3 +38,4 @@ web:
 paths:
   submissions_dir: "submissions"
   database: "data/leaderboard.db"
+  scratch_dir: "data/scratch"

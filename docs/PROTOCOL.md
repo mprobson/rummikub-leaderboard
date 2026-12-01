@@ -118,6 +118,39 @@ Either play a move — the **complete new board plus your remaining hand**:
   penalty tiles (currently 3). Every turn outcome is logged and viewable on the
   game replay page.
 
+## Optional: persistent mode (`runner.mode: "persistent"`)
+
+Instead of being spawned once per turn, your program is started **once per game**
+and speaks **newline-delimited JSON** (one message per line):
+
+```
+engine → you:  {"type": "init", "player_id": ..., "game_id": ..., "players": [...], "rules": {...}, "limits": {...}}
+you → engine:  {"type": "ready"}
+engine → you:  {"type": "turn", "game_id": ..., "turn": ..., "you": ..., "you_melded": ..., "hand": [...], "board": [...], ...}
+you → engine:  {"type": "move", "board": [...], "hand": [...]}   or   {"type": "draw"}
+...(one turn message + one reply per turn)...
+engine → you:  {"type": "game_over", "game_id": ..., "winner": ..., "scores": {...}}
+you exit
+```
+
+The `turn` message has exactly the same fields as the per-turn stdin document
+(see above). Because your process persists, you can keep **any internal state**
+between turns — opponent models, caches, whether you have melded, etc.
+
+Rules of persistent mode:
+
+- **Flush after every message** (`flush=True` in Python, `fflush(stdout)` in C,
+  `std::endl` in C++). This is the classic bug — without it the engine never
+  sees your reply and you time out.
+- One line per message; compact JSON (no pretty-printing).
+- The per-turn **time limit still applies**: the engine waits
+  `limits.time_limit_seconds` for each reply. On timeout (or a crash, or a
+  malformed reply) your **whole process is killed** and the turn is forfeited;
+  a fresh process is started for your next turn, so accumulated state is lost.
+- You may compute during *other* players' turns — your core usage is capped at
+  `limits.max_cores` the whole game (hard cap on the Linux server).
+- See `examples/persistent-python/` for a working starter.
+
 ## Common pitfalls (especially C/C++)
 
 - stdout must contain **exactly one JSON document and nothing else** — send debug

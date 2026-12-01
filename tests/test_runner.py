@@ -1,0 +1,115 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from rummikub.engine import Game, GameConfig, check_move
+from rummikub.protocol import (
+    STATUS_DRAW,
+    STATUS_ERROR,
+    STATUS_INVALID,
+    STATUS_OK,
+    STATUS_TIMEOUT,
+)
+from rummikub.runner import SubmissionRunner
+from rummikub.sandbox import Limits
+
+ROOT = Path(__file__).resolve().parent.parent
+EXAMPLES = ROOT / "examples"
+FIXTURES = ROOT / "tests" / "fixtures"
+RULES = {"initial_meld_minimum": 30}
+
+
+def make_limits(**kw):
+    base = dict(time_limit_seconds=5.0, max_cores=2, max_memory_mb=512,
+                max_output_bytes=65536, max_processes=64)
+    base.update(kw)
+    return Limits(**base)
+
+
+class RunnerBase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.game = Game(["alice", "bob"], GameConfig(seed=3))
+
+    def make_runner(self, mode, path, **lim_kw):
+        return SubmissionRunner("alice", str(path), mode=mode, limits=make_limits(**lim_kw),
+                                rules=RULES, scratch_root=self.tmp.name)
+
+
+class TestPerTurnMode(RunnerBase):
+    def test_example_python_ok_or_draw_and_legal(self):
+        r = self.make_runner("per-turn", EXAMPLES / "python")
+        r.begin_game(game_id="g1", players=self.game.players_view(), seed=3)
+        out = r.take_turn(self.game, "g1")
+        self.assertIn(out.status, (STATUS_OK, STATUS_DRAW))
+        if out.status == STATUS_OK:
+            ok, reason, _ = check_move(self.game.board, self.game.hands["alice"],
+                                       out.board, out.hand, has_melded=False)
+            self.assertTrue(ok, reason)
+        r.end_game(game_id="g1", winner=None, scores={})
+
+    def test_garbage_output_is_error(self):
+        r = self.make_runner("per-turn", FIXTURES / "garbage")
+        r.begin_game(game_id="g1", players=self.game.players_view(), seed=3)
+        out = r.take_turn(self.game, "g1")
+        self.assertEqual(out.status, STATUS_ERROR)
+        r.end_game(game_id="g1", winner=None, scores={})
+
+    def test_illegal_move_is_invalid(self):
+        r = self.make_runner("per-turn", FIXTURES / "illegal_move")
+        r.begin_game(game_id="g1", players=self.game.players_view(), seed=3)
+        out = r.take_turn(self.game, "g1")
+        self.assertEqual(out.status, STATUS_INVALID)
+        self.assertTrue(out.reason)
+        r.end_game(game_id="g1", winner=None, scores={})
+
+    def test_sleeper_times_out(self):
+        r = self.make_runner("per-turn", FIXTURES / "sleeper", time_limit_seconds=0.3)
+        r.begin_game(game_id="g1", players=self.game.players_view(), seed=3)
+        out = r.take_turn(self.game, "g1")
+        self.assertEqual(out.status, STATUS_TIMEOUT)
+        self.assertLess(out.elapsed_ms, 5000)
+        r.end_game(game_id="g1", winner=None, scores={})
+
+
+class TestPersistentMode(RunnerBase):
+    def test_example_persistent_handshake_and_turns(self):
+        r = self.make_runner("persistent", EXAMPLES / "persistent-python")
+        r.begin_game(game_id="g1", players=self.game.players_view(), seed=3)
+        self.assertIsNotNone(r._proc)  # init -> ready handshake succeeded
+        proc = r._proc
+        for _ in range(3):
+            out = r.take_turn(self.game, "g1")
+            self.assertIn(out.status, (STATUS_OK, STATUS_DRAW))
+            if out.status == STATUS_OK:
+                ok, reason, _ = check_move(self.game.board, self.game.hands["alice"],
+                                           out.board, out.hand, has_melded=False)
+                self.assertTrue(ok, reason)
+            self.assertIs(r._proc, proc)  # same process persists across turns
+        r.end_game(game_id="g1", winner="alice", scores={"alice": 1})
+        self.assertIsNone(r._proc)
+        self.assertFalse(proc.alive)
+
+    def test_persistent_timeout_kills_and_respawns(self):
+        r = self.make_runner("persistent", FIXTURES / "persistent_sleeper", time_limit_seconds=0.3)
+        r.begin_game(game_id="g1", players=self.game.players_view(), seed=3)
+        self.assertIsNotNone(r._proc)
+        out1 = r.take_turn(self.game, "g1")
+        self.assertEqual(out1.status, STATUS_TIMEOUT)
+        self.assertIsNone(r._proc)  # killed after timeout
+        out2 = r.take_turn(self.game, "g1")  # respawned, answers init, sleeps on turn again
+        self.assertEqual(out2.status, STATUS_TIMEOUT)
+        r.end_game(game_id="g1", winner=None, scores={})
+
+    def test_persistent_garbage_is_error(self):
+        r = self.make_runner("persistent", FIXTURES / "persistent_garbage")
+        r.begin_game(game_id="g1", players=self.game.players_view(), seed=3)
+        self.assertIsNone(r._proc)  # no valid ready reply
+        out = r.take_turn(self.game, "g1")
+        self.assertEqual(out.status, STATUS_ERROR)
+        r.end_game(game_id="g1", winner=None, scores={})
+
+
+if __name__ == "__main__":
+    unittest.main()

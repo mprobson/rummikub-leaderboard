@@ -3,11 +3,18 @@ import unittest
 
 from rummikub.engine import Game, GameConfig, check_move
 from rummikub.protocol import (
+    MSG_DRAW,
+    MSG_MOVE,
+    MSG_READY,
     STATUS_DRAW,
     STATUS_OK,
     ProtocolError,
     build_turn_input,
+    game_over_message,
+    init_message,
     parse_player_output,
+    parse_reply,
+    turn_message,
 )
 
 
@@ -129,6 +136,39 @@ class TestEndToEnd(unittest.TestCase):
             )
             self.assertTrue(ok, reason)
             self.assertEqual(sorted(played), sorted(move))
+
+
+class TestPersistentEnvelope(unittest.TestCase):
+    def fields(self):
+        return dict(game_id="g", turn=1, player_id="a", you_melded=True, board=[],
+                    hand=["1R"], players=[], rules={}, limits={})
+
+    def test_turn_message_wraps_turn_doc(self):
+        msg = turn_message(**self.fields())
+        self.assertEqual(msg["type"], "turn")
+        self.assertEqual(msg["hand"], ["1R"])
+        self.assertIs(msg["you_melded"], True)
+        json.loads(json.dumps(msg))  # stays valid JSON
+
+    def test_init_and_game_over_messages(self):
+        init = init_message(player_id="a", game_id="g", players=[], rules={}, limits={})
+        self.assertEqual(init["type"], "init")
+        go = game_over_message(game_id="g", winner="a", scores={"a": 5})
+        self.assertEqual(go["type"], "game_over")
+        self.assertEqual(go["scores"], {"a": 5})
+
+    def test_parse_reply(self):
+        self.assertEqual(parse_reply('{"type": "ready"}'), (MSG_READY, None))
+        self.assertEqual(parse_reply('{"type": "draw"}'), (MSG_DRAW, None))
+        kind, payload = parse_reply('{"type": "move", "board": [["3B","4B","5B"]], "hand": ["1K"]}')
+        self.assertEqual(kind, MSG_MOVE)
+        self.assertEqual(payload, ([["3B", "4B", "5B"]], ["1K"]))
+
+    def test_parse_reply_rejects_garbage(self):
+        for bad in ['{"type": "nope"}', "not json", '{"type": "move"}', "[1,2]"]:
+            with self.subTest(bad=bad):
+                with self.assertRaises(ProtocolError):
+                    parse_reply(bad)
 
 
 if __name__ == "__main__":

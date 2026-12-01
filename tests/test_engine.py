@@ -206,5 +206,34 @@ class TestGameFlow(unittest.TestCase):
             score_game(g)
 
 
+class TestForfeitAndEndings(unittest.TestCase):
+    def test_forfeit_draws_penalty_and_advances(self):
+        g = Game(["a", "b"], GameConfig(seed=1))
+        n = len(g.stock)
+        g.forfeit("a", 3)
+        self.assertEqual(len(g.hands["a"]), 17)
+        self.assertEqual(len(g.stock), n - 3)
+        self.assertEqual(g.current_player, "b")
+        self.assertFalse(g.over)
+
+    def test_forfeit_can_exhaust_stock_and_end_game(self):
+        g = Game(["a", "b"], GameConfig(seed=1))
+        g.stock = ["5R"]
+        g.hands["a"] = ["9R"]
+        g.hands["b"] = ["2K"]
+        g.forfeit("a", 3)
+        self.assertTrue(g.over)
+        self.assertEqual(g.winner, "b")  # lowest hand total
+
+    def test_end_by_lowest_hand(self):
+        g = Game(["a", "b"], GameConfig(seed=1))
+        g.hands["a"] = ["2R"]
+        g.hands["b"] = ["9R"]
+        g.end_by_lowest_hand()
+        self.assertTrue(g.over)
+        self.assertEqual(g.winner, "a")
+        self.assertIn("lowest hand", g.end_reason)
+
+
 if __name__ == "__main__":
     unittest.main()

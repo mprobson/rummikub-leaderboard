@@ -5,11 +5,15 @@ valid submission as-is: zip it up (or upload the single `player.py` for the
 Python one) and it will play legal moves — it plays the first legal set it
 finds in hand, otherwise draws. Replace the strategy with your own algorithm.
 
-| Directory | Language | JSON library |
+| Directory | Language | Mode |
 |---|---|---|
-| `python/` | Python 3, stdlib only | `json` |
-| `c/` | C | vendored [cJSON](https://github.com/DaveGamble/cJSON) (MIT) in `vendor/` |
-| `cpp/` | C++17 | vendored [nlohmann/json](https://github.com/nlohmann/json) (MIT) in `vendor/` |
+| `python/` | Python 3, stdlib only (`json`) | per-turn (spawned each turn) |
+| `persistent-python/` | Python 3, stdlib only | persistent (NDJSON message loop) |
+| `c/` | C, vendored [cJSON](https://github.com/DaveGamble/cJSON) (MIT) in `vendor/` | per-turn |
+| `cpp/` | C++17, vendored [nlohmann/json](https://github.com/nlohmann/json) (MIT) in `vendor/` | per-turn |
+
+The tournament's `runner.mode` config selects how submissions are executed;
+`persistent-python/` shows the persistent protocol (see `docs/PROTOCOL.md`).
 
 The vendored libraries are single-file and carry their MIT license in their
 own headers. Copy the `vendor/` directory into your submission if you use them.
