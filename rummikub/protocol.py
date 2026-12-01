@@ -23,13 +23,18 @@ class ProtocolError(ValueError):
 
 
 def build_turn_input(
-    *, game_id, turn, player_id, board, hand, players, rules, limits
+    *, game_id, turn, player_id, you_melded, board, hand, players, rules, limits
 ) -> str:
-    """Serialize the per-turn stdin document for `player_id`."""
+    """Serialize the per-turn stdin document for `player_id`.
+
+    `you_melded` tells the player whether they have already made their initial
+    meld — needed because each turn runs as a fresh process with no memory.
+    """
     doc = {
         "game_id": game_id,
         "turn": turn,
         "you": player_id,
+        "you_melded": bool(you_melded),
         "hand": [normalize_tile(t) for t in hand],
         "board": [[normalize_tile(t) for t in s] for s in board],
         "players": players,
