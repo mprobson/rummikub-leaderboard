@@ -25,8 +25,8 @@ From the example's directory:
 bash run.sh < ../demo-input.json
 ```
 
-You should get one JSON document back — for the demo input, a move:
-`{"board": [["8R","9R","10R","11R"]], "hand": ["1K"]}`.
+You should get one JSON document back — the minimal starter always draws:
+`{"draw": true}`.
 
 ## 3. Submit
 

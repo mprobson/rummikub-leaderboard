@@ -13,7 +13,8 @@ themselves on the leaderboard.
    ```bash
    bash run.sh < ../demo-input.json
    ```
-   → prints `{"board": [["8R","9R","10R","11R"]], "hand": ["1K"]}`.
+   → prints `{"draw": true}` — the starters are I/O skeletons that always draw;
+   the algorithm is the students' job.
    Point at the starter code in `examples/` (python, persistent-python, c, cpp).
 3. **The website** (4 min) — leaderboard URL (fill in): log in with name +
    token → Submit page → upload → after the round, Leaderboard + Games → replay

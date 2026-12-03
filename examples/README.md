@@ -1,9 +1,10 @@
 # Starter code
 
-Complete, working minimal players in three languages. Each directory is a
-valid submission as-is: zip it up (or upload the single `player.py` for the
-Python one) and it will play legal moves — it plays the first legal set it
-finds in hand, otherwise draws. Replace the strategy with your own algorithm.
+Complete, minimal players in four flavors. Each directory is a valid
+submission as-is: zip it up (or upload the single `player.py` for the Python
+one). The starters are pure I/O skeletons — they parse the turn and **always
+draw**, so they can never make an illegal move. Replace the reply logic with
+your own algorithm.
 
 | Directory | Language | Mode |
 |---|---|---|
