@@ -23,7 +23,7 @@ DEFAULTS = {
         "fill_empty_seats_with": "bot",
         "bot_difficulty": "random-legal",
         "scoring": "winner_takes_pot",
-        "invalid_move_penalty_tiles": 3,
+        "invalid_move_penalty_tiles": 1,
         "initial_meld_minimum": 30,
         "max_turns": 2000,
     },

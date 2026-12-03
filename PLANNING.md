@@ -109,7 +109,7 @@ Alternative considered: incremental `plays: [...]` list. More human-like, but ha
 to validate and easier to get subtly wrong — can revisit in v2.
 
 **Failure handling (configurable):** timeout, crash, invalid JSON, or illegal move ⇒
-turn forfeited and a penalty draw (`invalid_move_penalty_tiles`, default 3). Every
+turn forfeited and a penalty draw (`invalid_move_penalty_tiles`, default 1). Every
 outcome is logged per turn for the replay view.
 
 ## 4b. Execution model: per-turn spawn vs. persistent process (analysis)
@@ -192,7 +192,7 @@ tournament:
   fill_empty_seats_with: "bot"    # bot | bye (only if a table can't be filled)
   bot_difficulty: "random-legal"  # random-legal | greedy
   scoring: "winner_takes_pot"     # standard Rummikub scoring
-  invalid_move_penalty_tiles: 3
+  invalid_move_penalty_tiles: 1
   initial_meld_minimum: 30
   max_turns: 2000
 runner:

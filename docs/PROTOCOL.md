@@ -115,7 +115,7 @@ Either play a move — the **complete new board plus your remaining hand**:
 - **Core limit**: `limits.max_cores` (currently 2) caps how many CPU cores your
   program may use (enforced hard on the Linux server).
 - **Illegal move / crash / malformed output**: the turn is forfeited and you draw
-  penalty tiles (currently 3). Every turn outcome is logged and viewable on the
+  penalty tiles (currently 1). Every turn outcome is logged and viewable on the
   game replay page.
 
 ## Optional: persistent mode (`runner.mode: "persistent"`)

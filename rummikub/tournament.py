@@ -74,7 +74,7 @@ class Tournament:
         self.mode = cfg["runner"].get("mode", "per-turn")
         self.entrypoint = tuple(cfg["submission"].get("entrypoint", ["bash", "run.sh"]))
         self.scratch_root = cfg["paths"].get("scratch_dir", "data/scratch")
-        self.penalty = int(tcfg.get("invalid_move_penalty_tiles", 3))
+        self.penalty = int(tcfg.get("invalid_move_penalty_tiles", 1))
         self.max_turns = int(tcfg.get("max_turns", 2000))
         self.bot_difficulty = tcfg.get("bot_difficulty", "random-legal")
         self.fill_with_bot = tcfg.get("fill_empty_seats_with", "bot") == "bot"
