@@ -62,7 +62,7 @@ every turn of every game — your move, its legality, and how long it took.
 - Tiles are conserved; you may rearrange existing sets.
 - Each turn you get a wall-clock time limit (currently **1.0 s**) and a core cap
   (currently **2 cores**, hard on the server). Timeout / crash / illegal move /
-  malformed output ⇒ turn forfeited + penalty draw (currently 3 tiles).
+  malformed output ⇒ turn forfeited + penalty draw (currently 1 tile).
 - In persistent mode (`runner.mode: "persistent"`) your process is frozen
   between your turns; flush after every message.
 

@@ -19,8 +19,8 @@ themselves on the leaderboard.
    token → Submit page → upload → after the round, Leaderboard + Games → replay
    (every turn, status, timing, exact JSON — the debugging tool).
 4. **Rules & limits** (3 min) — legal sets, ≥30 initial meld, tile conservation;
-   1.0 s wall-clock per turn, 2 cores hard cap, timeout/illegal ⇒ forfeit + 3
-   penalty tiles; in persistent mode your process is frozen between your turns.
+   1.0 s wall-clock per turn, 2 cores hard cap, timeout/illegal ⇒ forfeit + 1
+   penalty tile; in persistent mode your process is frozen between your turns.
 5. **First milestone** (3 min) — submit the *unmodified* starter; after round 1
    you should be on the leaderboard. Then iterate on strategy.
 
