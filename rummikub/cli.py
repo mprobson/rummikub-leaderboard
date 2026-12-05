@@ -79,6 +79,22 @@ def cmd_run_round(args):
         print(f"  {res.game_id}: players={res.players} winner={res.winner} scores={res.scores}")
 
 
+def cmd_practice(args):
+    """One practice game for a student (active submission + bots). Recorded as
+    a practice game: visible under Games, excluded from standings."""
+    cfg = load_config(args.config)
+    db = _db(cfg)
+    student = db.authenticate(args.name, args.token)
+    if not student:
+        sys.exit("auth failed: unknown name or bad token")
+    sub = db.active_submission(student["id"])
+    if not sub:
+        sys.exit("no active submission — submit first")
+    src = str(Path(cfg["paths"]["submissions_dir"]) / str(student["id"]) / str(sub["id"]))
+    res = Tournament(cfg, db).run_practice_game(student["name"], src, verbose=args.verbose)
+    print(f"practice game {res.game_id}: winner={res.winner} ({res.end_reason}) scores={res.scores}")
+
+
 def cmd_standings(args):
     cfg = load_config(args.config)
     db = _db(cfg)
@@ -127,7 +143,7 @@ def cmd_demo(args):
     game_id = f"demo-{cfg['runner']['mode']}-{uuid.uuid4().hex[:6]}"
     print(f"demo game {game_id}: example starter ({example.name}) vs greedy bot; runner mode = {cfg['runner']['mode']}")
     res = t.play_game(game_id, ["example", "greedy-bot"], sources,
-                      round_no=0, table_no=0, seed=args.seed, verbose=True)
+                      round_no=0, table_no=0, seed=args.seed, verbose=True, practice=True)
     print(f"\nwinner={res.winner} scores={res.scores} turns={res.turns_played}")
 
 
@@ -169,6 +185,12 @@ def main(argv=None):
     p = sub.add_parser("demo", help="example submission vs greedy bot, in the configured runner mode")
     p.add_argument("--seed", type=int, default=42)
     p.set_defaults(fn=cmd_demo)
+
+    p = sub.add_parser("practice", help="run one practice game for a student (vs bots; not on the leaderboard)")
+    p.add_argument("name")
+    p.add_argument("token")
+    p.add_argument("-v", "--verbose", action="store_true")
+    p.set_defaults(fn=cmd_practice)
 
     args = ap.parse_args(argv)
     args.fn(args)

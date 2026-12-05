@@ -307,6 +307,12 @@ rummikub-leaderboard/
    and C++ (vendored nlohmann/json), exercised end-to-end by tests. The per-turn
    input includes `you_melded` so players can enforce the 30-point initial-meld
    rule even though each turn is a fresh process. Resolved.
+6. **Practice games:** students can self-serve one practice game vs bots from the
+   submissions page (`POST /practice`, also `cli practice <name>`). Recorded with
+   `games.is_practice=1` (round 0), excluded from standings, one unfinished per
+   student. Uploads are smoke-tested (probe run, 30 s) and each game starts with
+   a warm-up invocation (60 s, not charged to turns) so one-time compiles don't
+   eat the per-turn limit. Resolved.
 
 Tunables you plan to tweak later: `time_limit_seconds` (start 1.0), `max_cores`
 (start 8), and the games-per-round / rounds counts.

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import math
 import random
+import secrets
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from itertools import combinations
@@ -95,7 +96,10 @@ class Tournament:
         return table, sources
 
     def play_game(self, game_id: str, player_ids: list[str], sources: dict, *,
-                  round_no: int, table_no: int, seed: int, verbose: bool = False) -> GameResult:
+                  round_no: int, table_no: int, seed: int, verbose: bool = False,
+                  practice: bool = False) -> GameResult:
+        if practice:
+            round_no = 0  # practice games live outside the round numbering
         game = Game(list(player_ids), GameConfig(seed=seed, initial_meld_min=self.rules["initial_meld_minimum"]))
         runners = {
             p: make_runner(p, sources[p], mode=self.mode, limits=self.limits,
@@ -106,7 +110,8 @@ class Tournament:
         }
         for p, r in runners.items():
             r.begin_game(game_id=game_id, players=game.players_view(), seed=seed)
-        self.db.create_game(game_id, round_no, table_no, list(game.players), json.dumps(self.cfg))
+        self.db.create_game(game_id, round_no, table_no, list(game.players), json.dumps(self.cfg),
+                            is_practice=practice)
         # In persistent mode, optionally freeze every player except the one
         # whose turn it is, so no one can compute during opponents' turns.
         suspend = self.mode == "persistent" and bool(
@@ -151,6 +156,26 @@ class Tournament:
         if verbose:
             print(f"  game over: winner={game.winner} ({game.end_reason}); scores={scores}")
         return GameResult(game_id, list(game.players), game.winner, game.end_reason, scores, game.turn_no)
+
+    def run_practice_game(self, player_name: str, submission_dir: str,
+                          verbose: bool = False) -> GameResult:
+        """One game: the student's submission + bots filling the table. Recorded
+        with is_practice=1 (round 0), so it shows in the games list/replay but
+        never counts on the leaderboard."""
+        tcfg = self.cfg["tournament"]
+        table_size = int(tcfg.get("table_size", 4))
+        rng = random.Random(self.cfg.get("seed"))
+        table = [player_name]
+        sources = {player_name: ("submission", submission_dir)}
+        i = 0
+        while len(table) < table_size:
+            name = f"bot-{i}"
+            table.append(name)
+            sources[name] = ("bot", make_bot(self.bot_difficulty, rng.randrange(2**31)))
+            i += 1
+        game_id = f"practice-{player_name}-{secrets.token_hex(3)}"
+        return self.play_game(game_id, table, sources, round_no=0, table_no=0,
+                              seed=rng.randrange(2**31), verbose=verbose, practice=True)
 
     def run_round(self, round_no: int, student_sources: dict[str, str], verbose: bool = False) -> list[GameResult]:
         """student_sources: player name -> submission directory."""

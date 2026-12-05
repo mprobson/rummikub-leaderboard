@@ -144,14 +144,51 @@ def create_app(cfg: dict) -> FastAPI:
         return page(request, "submit.html", ok=f"Submission #{sub_id} ({fname}) is now active.")
 
     @app.get("/submissions", response_class=HTMLResponse)
-    async def my_submissions(request: Request):
+    async def my_submissions(request: Request, error: str = ""):
         student = require_student(request)
         with db._lock:
             rows = db.conn.execute(
                 "SELECT id, filename, created_at, is_active FROM submissions"
                 " WHERE student_id=? ORDER BY id DESC", (student["id"],)
             ).fetchall()
-        return page(request, "submissions.html", rows=rows)
+        return page(request, "submissions.html", rows=rows, error=error)
+
+    @app.post("/practice")
+    async def practice(request: Request):
+        """Run one practice game (active submission + bots) in the background.
+        Practice games are recorded but excluded from the leaderboard. One
+        unfinished practice game per student at a time."""
+        student = require_student(request)
+        sub = db.active_submission(student["id"])
+        if not sub:
+            return RedirectResponse("/submit", status_code=303)
+        for g in db.unfinished_practice_games():
+            if student["name"] in g["players"].split(","):
+                with db._lock:
+                    rows = db.conn.execute(
+                        "SELECT id, filename, created_at, is_active FROM submissions"
+                        " WHERE student_id=? ORDER BY id DESC", (student["id"],)
+                    ).fetchall()
+                return page(request, "submissions.html", rows=rows,
+                            error="You already have a practice game running — watch it under Games.")
+        subs_dir = Path(cfg["paths"]["submissions_dir"])
+        src = str(subs_dir / str(student["id"]) / str(sub["id"]))
+        job_id = secrets.token_hex(8)
+        app.state.jobs[job_id] = {"id": job_id, "status": "running", "round": "practice",
+                                  "players": [student["name"]]}
+
+        def work():
+            try:
+                res = Tournament(cfg, db).run_practice_game(student["name"], src)
+                app.state.jobs[job_id] = {"id": job_id, "status": "done", "round": "practice",
+                                          "players": [student["name"]],
+                                          "winners": {res.game_id: res.winner}}
+            except Exception as exc:  # noqa: BLE001 - surfaced in the admin UI
+                app.state.jobs[job_id] = {"id": job_id, "status": "error", "round": "practice",
+                                          "players": [student["name"]], "error": repr(exc)}
+
+        threading.Thread(target=work, daemon=True).start()
+        return RedirectResponse("/games", status_code=303)
 
     @app.get("/games", response_class=HTMLResponse)
     async def games_list(request: Request):

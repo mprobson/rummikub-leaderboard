@@ -156,6 +156,62 @@ class TestWeb(unittest.TestCase):
         self.assertIn("Turns", r.text)
         self.assertIn("alice", r.text)
 
+    # --- practice games ------------------------------------------------------
+    def test_practice_game_end_to_end(self):
+        self.login()
+        code = (ROOT / "examples" / "python" / "player.py").read_bytes()
+        self.client.post("/submit", files={"file": ("player.py", code, "text/x-python")})
+
+        r = self.client.post("/practice", follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual(r.headers["location"], "/games")
+
+        deadline = time.time() + 90
+        job = None
+        while time.time() < deadline:
+            jobs = [j for j in self.app.state.jobs.values() if j.get("round") == "practice"]
+            if jobs and jobs[0]["status"] != "running":
+                job = jobs[0]
+                break
+            time.sleep(0.3)
+        self.assertIsNotNone(job, "practice job never finished")
+        self.assertEqual(job["status"], "done", job)
+
+        games = self.db.games()
+        self.assertEqual(len(games), 1)
+        self.assertEqual(games[0]["is_practice"], 1)
+        self.assertEqual(games[0]["round"], 0)
+        self.assertIn("alice", games[0]["players"].split(","))
+
+        # practice games are excluded from the leaderboard
+        r = self.client.get("/api/leaderboard")
+        self.assertEqual(r.json()["standings"], [])
+
+        # but visible in the games list (with badge) and replayable
+        r = self.client.get("/games")
+        self.assertIn("practice", r.text)
+        r = self.client.get(f"/games/{games[0]['id']}")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("alice", r.text)
+
+    def test_practice_requires_active_submission(self):
+        self.login()
+        r = self.client.post("/practice", follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual(r.headers["location"], "/submit")
+        self.assertEqual(self.db.games(), [])
+
+    def test_practice_rate_limited_one_at_a_time(self):
+        self.login()
+        code = (ROOT / "examples" / "python" / "player.py").read_bytes()
+        self.client.post("/submit", files={"file": ("player.py", code, "text/x-python")})
+        # simulate a still-running practice game for alice
+        self.db.create_game("practice-alice-abc", 0, 0, ["alice", "bot-0"], "{}", is_practice=True)
+        r = self.client.post("/practice")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("already have a practice game running", r.text)
+        self.assertEqual(len(self.db.games()), 1)  # no second game created
+
 
 if __name__ == "__main__":
     unittest.main()

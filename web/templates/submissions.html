@@ -2,6 +2,7 @@
 {% block content %}
 <h1>My submissions</h1>
 <div class="card">
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
   <table>
     <tr><th>#</th><th>File</th><th>Uploaded</th><th>Active</th></tr>
     {% for r in rows %}
@@ -12,5 +13,12 @@
     <tr><td colspan="4">No submissions yet — <a href="/submit">submit one</a>.</td></tr>
     {% endfor %}
   </table>
+  {% if rows %}
+  <form method="post" action="/practice" style="margin-top:1em">
+    <button type="submit">Run practice game vs bots</button>
+    <p class="muted">Plays your active submission against bots. Practice games appear under
+    <a href="/games">Games</a> with replay but do <strong>not</strong> count on the leaderboard.</p>
+  </form>
+  {% endif %}
 </div>
 {% endblock %}

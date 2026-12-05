@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -50,6 +51,37 @@ class TestDB(unittest.TestCase):
         self.assertEqual(self.db.scores_for_game("g1")[0]["points"], 20)
         self.assertEqual(len(self.db.games("a")), 1)
         self.assertEqual(len(self.db.games()), 1)
+
+    def test_practice_games_excluded_from_standings(self):
+        self.db.create_game("g1", 1, 0, ["a", "b"], "{}")
+        self.db.finish_game("g1", "a", "emptied hand")
+        self.db.add_scores("g1", 1, {"a": 20, "b": -20})
+        self.db.create_game("practice-a-x", 0, 0, ["a", "bot-0"], "{}", is_practice=True)
+        self.db.finish_game("practice-a-x", "a", "emptied hand")
+        self.db.add_scores("practice-a-x", 0, {"a": 50})
+        standings = {r["student_id"]: r["total"] for r in self.db.standings()}
+        self.assertEqual(standings.get("a"), 20)  # practice points not counted
+        self.assertNotIn("bot-0", standings)  # only played practice games
+        self.assertEqual(self.db.get_game("practice-a-x")["is_practice"], 1)
+        # unfinished practice games are discoverable (rate limiting)
+        self.db.create_game("practice-a-y", 0, 0, ["a", "bot-0"], "{}", is_practice=True)
+        running = self.db.unfinished_practice_games()
+        self.assertEqual([g["id"] for g in running], ["practice-a-y"])
+
+    def test_migrates_is_practice_column(self):
+        path = str(Path(self.tmp.name) / "old.db")
+        conn = sqlite3.connect(path)
+        conn.executescript(
+            "CREATE TABLE games(id TEXT PRIMARY KEY, round INTEGER NOT NULL,"
+            " table_no INTEGER NOT NULL, players TEXT NOT NULL, started_at REAL NOT NULL,"
+            " finished_at REAL, winner TEXT, end_reason TEXT, config_snapshot TEXT);"
+        )
+        conn.commit()
+        conn.close()
+        db = DB(path)  # must add the column without failing
+        self.addCleanup(db.close)
+        db.create_game("g", 1, 0, ["a", "b"], "{}", is_practice=True)
+        self.assertEqual(db.get_game("g")["is_practice"], 1)
 
 
 if __name__ == "__main__":

@@ -58,7 +58,10 @@ budget, not charged to any turn) — compile into `$TMPDIR` there and the binary
 is cached for the whole game, so the per-turn time limit only covers play.
 
 Only your **latest** submission is active. You can see all your submissions on
-**My submissions**.
+**My submissions** — from there you can also press **Run practice game vs bots**
+to play your active submission against bots right away. Practice games show up
+under **Games** with full replay but do **not** count on the leaderboard (one
+running at a time per student).
 
 ## 4. Play
 

@@ -17,4 +17,6 @@ textarea { font-family: ui-monospace, Menlo, monospace; }
 details { margin: 2px 0; } pre { background: #0f172a; color: #e2e8f0; padding: 8px 10px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
 code { background: #edf2f7; padding: 1px 5px; border-radius: 4px; }
 .tag { padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #edf2f7; }
+.badge { padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #feebc8; color: #744210; }
+.muted { color: #718096; font-size: 13px; }
 .tag.ok { background: #c6f6d5; } .tag.draw { background: #e2e8f0; } .tag.invalid, .tag.error, .tag.timeout { background: #fed7d7; }

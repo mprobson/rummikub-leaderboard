@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS games(
   finished_at REAL,
   winner TEXT,
   end_reason TEXT,
-  config_snapshot TEXT
+  config_snapshot TEXT,
+  is_practice INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS turns(
   id INTEGER PRIMARY KEY,
@@ -69,6 +70,11 @@ class DB:
         self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
+        # migrate older databases that predate the is_practice column
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(games)")}
+        if "is_practice" not in cols:
+            self.conn.execute("ALTER TABLE games ADD COLUMN is_practice INTEGER NOT NULL DEFAULT 0")
+            self.conn.commit()
         self._lock = threading.Lock()
 
     def close(self):
@@ -131,12 +137,14 @@ class DB:
             ).fetchall()
 
     # --- games / turns / scores -------------------------------------------
-    def create_game(self, game_id: str, round_no: int, table_no: int, players: list, config_snapshot: str):
+    def create_game(self, game_id: str, round_no: int, table_no: int, players: list,
+                    config_snapshot: str, is_practice: bool = False):
         with self._lock:
             self.conn.execute(
-                "INSERT INTO games(id, round, table_no, players, started_at, config_snapshot)"
-                " VALUES (?,?,?,?,?,?)",
-                (game_id, round_no, table_no, ",".join(players), time.time(), config_snapshot),
+                "INSERT INTO games(id, round, table_no, players, started_at, config_snapshot, is_practice)"
+                " VALUES (?,?,?,?,?,?,?)",
+                (game_id, round_no, table_no, ",".join(players), time.time(), config_snapshot,
+                 int(is_practice)),
             )
             self.conn.commit()
 
@@ -169,11 +177,14 @@ class DB:
             self.conn.commit()
 
     def standings(self):
+        """Leaderboard standings; practice games never count."""
         with self._lock:
             return self.conn.execute(
-                """SELECT student_id, SUM(points) AS total, COUNT(*) AS games,
-                          SUM(CASE WHEN points>0 THEN points ELSE 0 END) AS won_points
-                   FROM scores GROUP BY student_id ORDER BY total DESC, student_id"""
+                """SELECT s.student_id, SUM(s.points) AS total, COUNT(*) AS games,
+                          SUM(CASE WHEN s.points>0 THEN s.points ELSE 0 END) AS won_points
+                   FROM scores s JOIN games g ON g.id = s.game_id
+                   WHERE g.is_practice = 0
+                   GROUP BY s.student_id ORDER BY total DESC, s.student_id"""
             ).fetchall()
 
     def next_round_no(self) -> int:
@@ -189,6 +200,13 @@ class DB:
                     (f"%{student_id}%",),
                 ).fetchall()
             return self.conn.execute("SELECT * FROM games ORDER BY started_at").fetchall()
+
+    def unfinished_practice_games(self):
+        with self._lock:
+            return self.conn.execute(
+                "SELECT * FROM games WHERE is_practice=1 AND finished_at IS NULL"
+                " ORDER BY started_at"
+            ).fetchall()
 
     def get_game(self, game_id: str):
         with self._lock:
