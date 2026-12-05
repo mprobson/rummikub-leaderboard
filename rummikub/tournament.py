@@ -78,6 +78,7 @@ class Tournament:
         self.scratch_root = cfg["paths"].get("scratch_dir", "data/scratch")
         self.penalty = int(tcfg.get("invalid_move_penalty_tiles", 1))
         self.max_turns = int(tcfg.get("max_turns", 2000))
+        self.shuffle_seating = bool(tcfg.get("shuffle_seating", True))
         self.bot_difficulty = tcfg.get("bot_difficulty", "random-legal")
         self.fill_with_bot = tcfg.get("fill_empty_seats_with", "bot") == "bot"
         self.max_workers = int(cfg["runner"].get("max_concurrent_games", 1))
@@ -100,7 +101,14 @@ class Tournament:
                   practice: bool = False) -> GameResult:
         if practice:
             round_no = 0  # practice games live outside the round numbering
-        game = Game(list(player_ids), GameConfig(seed=seed, initial_meld_min=self.rules["initial_meld_minimum"]))
+        order = list(player_ids)
+        if self.shuffle_seating:
+            # Shuffle seating order per game (seeded): the player list order is
+            # both the seating and the turn order, and Game always starts at
+            # index 0 — so this randomizes the starting player too. Who meets
+            # whom (the round-robin schedule) is unaffected.
+            random.Random(seed).shuffle(order)
+        game = Game(order, GameConfig(seed=seed, initial_meld_min=self.rules["initial_meld_minimum"]))
         runners = {
             p: make_runner(p, sources[p], mode=self.mode, limits=self.limits,
                            rules=self.rules, limits_dict=self.limits_dict,

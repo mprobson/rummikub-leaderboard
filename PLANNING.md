@@ -313,6 +313,12 @@ rummikub-leaderboard/
    student. Uploads are smoke-tested (probe run, 30 s) and each game starts with
    a warm-up invocation (60 s, not charged to turns) so one-time compiles don't
    eat the per-turn limit. Resolved.
+7. **Seating/start order:** `tournament.shuffle_seating: true` (default) shuffles
+   the within-table player order per game with the game seed — since the player
+   list is both seating and turn order and games start at index 0, this
+   randomizes the starting player too. The round-robin schedule (who meets
+   whom) stays deterministic; set top-level `seed:` to an int for full
+   reproducibility. Resolved.
 
 Tunables you plan to tweak later: `time_limit_seconds` (start 1.0), `max_cores`
 (start 8), and the games-per-round / rounds counts.

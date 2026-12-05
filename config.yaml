@@ -1,5 +1,8 @@
 # Rummikub leaderboard — every tunable lives in this file.
 
+seed: null          # set to an integer for fully reproducible shuffles/schedules;
+                    # null (default) = fresh randomness every run
+
 limits:
   time_limit_seconds: 1.0   # wall-clock budget per turn (tweak between rounds)
   max_cores: 8              # hard cap on cores a submission may use (Linux/cgroups)
@@ -34,6 +37,8 @@ tournament:
                             # or set an explicit number
   fill_empty_seats_with: "bot"   # bot | bye
   bot_difficulty: "random-legal" # random-legal | greedy
+  shuffle_seating: true          # shuffle within-table seating + starting player
+                                 # each game (seeded); who meets whom is unaffected
   scoring: "winner_takes_pot"
   invalid_move_penalty_tiles: 1
   initial_meld_minimum: 30

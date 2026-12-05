@@ -88,6 +88,41 @@ class TestTournament(unittest.TestCase):
         statuses = {row["status"] for row in db.turns("g2")}
         self.assertLessEqual(statuses, {"ok", "draw", "invalid", "error", "timeout"})
 
+    def _bot_sources(self, names):
+        return {n: ("bot", random_legal_bot(random.Random(hash(n) & 0xFFFF)))
+                for n in names}
+
+    def test_seating_and_start_player_shuffled_per_game(self):
+        t, db = self.make_tournament()
+        names = ["a", "b", "c", "d"]
+        sources = self._bot_sources(names)
+        starters, seatings = set(), set()
+        for seed in range(1, 25):
+            res = t.play_game(f"shuf-{seed}", names, sources,
+                              round_no=1, table_no=0, seed=seed)
+            self.assertEqual(sorted(res.players), names)  # same people, new order
+            seatings.add(tuple(res.players))
+            starters.add(res.players[0])
+            # the first turn of the game belongs to the (shuffled) first seat
+            first_turn = db.turns(res.game_id)[0]
+            self.assertEqual(first_turn["player_id"], res.players[0])
+        self.assertGreater(len(seatings), 1)
+        self.assertGreater(len(starters), 1)  # starting player actually varies
+
+    def test_seating_shuffle_can_be_disabled(self):
+        cfg = make_test_config(self.tmp_path)
+        cfg["tournament"]["shuffle_seating"] = False
+        db = DB(cfg["paths"]["database"])
+        self.addCleanup(db.close)
+        t = Tournament(cfg, db)
+        names = ["a", "b", "c", "d"]
+        sources = self._bot_sources(names)
+        for seed in (1, 2, 3):
+            res = t.play_game(f"fix-{seed}", names, sources,
+                              round_no=1, table_no=0, seed=seed)
+            self.assertEqual(res.players, names)  # order preserved, first seat starts
+            self.assertEqual(db.turns(res.game_id)[0]["player_id"], "a")
+
     def test_game_submission_persistent(self):
         t, db = self.make_tournament("persistent")
         t.cfg["runner"]["suspend_between_turns"] = True  # default; exercise explicitly
