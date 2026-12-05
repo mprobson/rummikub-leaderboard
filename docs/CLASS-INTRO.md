@@ -19,7 +19,8 @@ themselves on the leaderboard.
 3. **The website** (4 min) — leaderboard URL (fill in): log in with name +
    token → Submit page → upload → after the round, Leaderboard + Games → replay
    (every turn, status, timing, exact JSON — the debugging tool).
-4. **Rules & limits** (3 min) — legal sets, ≥30 initial meld, tile conservation;
+4. **Rules & limits** (3 min) — legal sets, ≥30 initial meld, tile conservation
+   (full explainer with worked examples: `docs/RULES.md` — melding + scoring);
    1.0 s wall-clock per turn, 8 cores hard cap, timeout/illegal ⇒ forfeit + 1
    penalty tile; in persistent mode your process is frozen between your turns.
 5. **First milestone** (3 min) — submit the *unmodified* starter; after round 1

@@ -71,6 +71,10 @@ every turn of every game — your move, its legality, and how long it took.
 
 ## Rules of the game (enforced server-side)
 
+Full explainer with worked examples: **[docs/RULES.md](RULES.md)** — how melding
+works (valid sets, the ≥30-point initial meld, rearranging the board) and how
+scoring works (winner-takes-pot, penalties).
+
 - Board sets: runs (3–13 same color, consecutive) or groups (3–4 same number,
   distinct colors); jokers are wild.
 - First play must put ≥ 30 points from your hand on the board.
@@ -105,3 +109,6 @@ should appear on the leaderboard. Then replace the strategy with your own.
   replay shows the exact board/hand you returned.
 - **"error"** — crash, non-zero exit, or malformed JSON on stdout. stdout must be
   exactly one JSON document; debug output goes to stderr.
+- **How is my score computed?** — winner takes the pot: you gain the total value
+  of all opponents' remaining tiles, each opponent loses their own remaining
+  value (jokers count 30). See [docs/RULES.md](RULES.md#scoring).

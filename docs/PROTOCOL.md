@@ -111,6 +111,9 @@ Either play a move — the **complete new board plus your remaining hand**:
 4. Until you have melded (`you_melded == false`), your play must put **at least
    `rules.initial_meld_minimum` points (30)** from your hand onto the board.
 
+For a fuller explanation of melding and scoring with worked examples, see
+[`RULES.md`](RULES.md).
+
 ## Limits and penalties
 
 - **Time limit**: your program gets `limits.time_limit_seconds` (currently 1.0 s)
