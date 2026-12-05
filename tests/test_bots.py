@@ -34,7 +34,7 @@ class TestBotsProduceLegalMoves(unittest.TestCase):
             doc = protocol._turn_doc(
                 game_id="t", turn=0, player_id="a", you_melded=False,
                 board=g.board, hand=g.hands["a"], players=g.players_view(),
-                rules={"initial_meld_minimum": 30}, limits={"time_limit_seconds": 1.0, "max_cores": 2},
+                rules={"initial_meld_minimum": 30}, limits={"time_limit_seconds": 1.0, "max_cores": 8},
             )
             out = classify_text(g, "a", doc, json.dumps(fn(doc)))
             self.assertIn(out.status, (STATUS_OK, STATUS_DRAW), f"seed {seed}")

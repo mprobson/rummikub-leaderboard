@@ -42,7 +42,7 @@ class TestRunCaptured(unittest.TestCase):
 
 class TestCgroup(unittest.TestCase):
     def test_make_cgroup_safe_everywhere(self):
-        cg = make_cgroup("unittest", Limits(max_cores=2))
+        cg = make_cgroup("unittest", Limits(max_cores=8))
         if cg.active:
             self.assertTrue(cgroups_v2_available())  # only on Linux with cgroups v2
             cg.attach(os.getpid())

@@ -12,7 +12,7 @@ class TestConfig(unittest.TestCase):
     def test_repo_config_loads_with_expected_tunables(self):
         cfg = load_config(str(ROOT / "config.yaml"))
         self.assertEqual(cfg["limits"]["time_limit_seconds"], 1.0)
-        self.assertEqual(cfg["limits"]["max_cores"], 2)
+        self.assertEqual(cfg["limits"]["max_cores"], 8)
         self.assertEqual(cfg["runner"]["mode"], "per-turn")
         self.assertEqual(cfg["tournament"]["format"], "round-robin")
 

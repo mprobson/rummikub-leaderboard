@@ -2,7 +2,7 @@
 
 limits:
   time_limit_seconds: 1.0   # wall-clock budget per turn (tweak between rounds)
-  max_cores: 2              # hard cap on cores a submission may use (Linux/cgroups)
+  max_cores: 8              # hard cap on cores a submission may use (Linux/cgroups)
   max_memory_mb: 512
   max_output_bytes: 65536   # stdout+stderr cap per turn
   max_processes: 64         # fork-bomb guard

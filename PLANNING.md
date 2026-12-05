@@ -11,7 +11,7 @@
 2. The interface receives, per turn, the **current board state** and the **player's hand**, and returns the next play(s).
 3. A **backend** runs full games/tournaments between submitted players (plus baseline bots as needed).
 4. A **web frontend** where students can see the **leaderboard/scores**, **submit code**, and inspect **game logs/replays**.
-5. **Configurable resource limits** per turn: a wall-clock **time limit** (start at 1.0 s) and a **core limit** (start at 2), because the class is about parallel algorithms and systems.
+5. **Configurable resource limits** per turn: a wall-clock **time limit** (start at 1.0 s) and a **core limit** (start at 8), because the class is about parallel algorithms and systems.
 6. All limits enforced **server-side**; no move is trusted without validation.
 
 ## 2. Non-goals for v1
@@ -75,7 +75,7 @@ pointed at a fresh per-turn scratch directory.
     {"id": "bot-easy", "tiles_left": 9}
   ],
   "rules": {"initial_meld_minimum": 30},
-  "limits": {"time_limit_seconds": 1.0, "max_cores": 2}
+  "limits": {"time_limit_seconds": 1.0, "max_cores": 8}
 }
 ```
 
@@ -157,7 +157,7 @@ All limits live in `config.yaml` so they can be tweaked between rounds:
 ```yaml
 limits:
   time_limit_seconds: 1.0      # wall clock per turn — start here, tweak freely
-  max_cores: 2                 # hard cap on CPU cores usable by the submission
+  max_cores: 8                 # hard cap on CPU cores usable by the submission
   max_memory_mb: 512
   max_output_bytes: 65536      # stdout+stderr cap
   max_processes: 64            # fork-bomb guard
@@ -309,7 +309,7 @@ rummikub-leaderboard/
    rule even though each turn is a fresh process. Resolved.
 
 Tunables you plan to tweak later: `time_limit_seconds` (start 1.0), `max_cores`
-(start 2), and the games-per-round / rounds counts.
+(start 8), and the games-per-round / rounds counts.
 
 ## 12. Suggested build order
 

@@ -34,7 +34,7 @@ def sample_input(seed):
         hand=g.hands["alice"],
         players=g.players_view(),
         rules={"initial_meld_minimum": g.config.initial_meld_min},
-        limits={"time_limit_seconds": 1.0, "max_cores": 2},
+        limits={"time_limit_seconds": 1.0, "max_cores": 8},
     )
     return text, g
 

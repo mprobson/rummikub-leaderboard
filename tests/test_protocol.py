@@ -29,7 +29,7 @@ def make_input(**overrides):
         hand=g.hands["alice"],
         players=g.players_view(),
         rules={"initial_meld_minimum": 30},
-        limits={"time_limit_seconds": 1.0, "max_cores": 2},
+        limits={"time_limit_seconds": 1.0, "max_cores": 8},
     )
     kwargs.update(overrides)
     return build_turn_input(**kwargs)
@@ -42,7 +42,7 @@ class TestBuildInput(unittest.TestCase):
         self.assertIs(doc["you_melded"], False)
         self.assertEqual(doc["game_id"], "r1-g1")
         self.assertEqual(doc["turn"], 0)
-        self.assertEqual(doc["limits"], {"time_limit_seconds": 1.0, "max_cores": 2})
+        self.assertEqual(doc["limits"], {"time_limit_seconds": 1.0, "max_cores": 8})
         self.assertEqual(doc["rules"], {"initial_meld_minimum": 30})
         self.assertEqual(
             doc["players"],

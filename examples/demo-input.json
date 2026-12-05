@@ -7,5 +7,5 @@
   "board": [],
   "players": [{"id": "me", "tiles_left": 5}],
   "rules": {"initial_meld_minimum": 30},
-  "limits": {"time_limit_seconds": 1.0, "max_cores": 2}
+  "limits": {"time_limit_seconds": 1.0, "max_cores": 8}
 }

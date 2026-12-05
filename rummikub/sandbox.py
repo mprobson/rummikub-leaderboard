@@ -23,7 +23,7 @@ CGROUP_ROOT = "/sys/fs/cgroup"
 @dataclass
 class Limits:
     time_limit_seconds: float = 1.0
-    max_cores: int = 2
+    max_cores: int = 8
     max_memory_mb: int = 512
     max_output_bytes: int = 65536
     max_processes: int = 64
@@ -33,7 +33,7 @@ class Limits:
         raw = (cfg or {}).get("limits", {})
         return cls(
             time_limit_seconds=float(raw.get("time_limit_seconds", 1.0)),
-            max_cores=int(raw.get("max_cores", 2)),
+            max_cores=int(raw.get("max_cores", 8)),
             max_memory_mb=int(raw.get("max_memory_mb", 512)),
             max_output_bytes=int(raw.get("max_output_bytes", 65536)),
             max_processes=int(raw.get("max_processes", 64)),

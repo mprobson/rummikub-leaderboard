@@ -25,7 +25,7 @@ Each directory is a valid submission as-is (zip it up, or upload the single
 
 ```bash
 cd examples/cpp
-echo '{"game_id":"test","turn":0,"you":"me","you_melded":false,"hand":["5R","6R","7R","1K"],"board":[],"players":[{"id":"me","tiles_left":4}],"rules":{"initial_meld_minimum":30},"limits":{"time_limit_seconds":1.0,"max_cores":2}}' | bash run.sh
+echo '{"game_id":"test","turn":0,"you":"me","you_melded":false,"hand":["5R","6R","7R","1K"],"board":[],"players":[{"id":"me","tiles_left":4}],"rules":{"initial_meld_minimum":30},"limits":{"time_limit_seconds":1.0,"max_cores":8}}' | bash run.sh
 ```
 
 ## Submission format
@@ -62,7 +62,7 @@ echo '{"game_id":"test","turn":0,"you":"me","you_melded":false,"hand":["5R","6R"
     {"id": "bot-easy", "tiles_left": 9}
   ],
   "rules": {"initial_meld_minimum": 30},
-  "limits": {"time_limit_seconds": 1.0, "max_cores": 2}
+  "limits": {"time_limit_seconds": 1.0, "max_cores": 8}
 }
 ```
 
@@ -112,7 +112,7 @@ Either play a move — the **complete new board plus your remaining hand**:
 - **Time limit**: your program gets `limits.time_limit_seconds` (currently 1.0 s)
   of wall-clock time per turn. On timeout your whole process tree is killed and
   the turn is forfeited.
-- **Core limit**: `limits.max_cores` (currently 2) caps how many CPU cores your
+- **Core limit**: `limits.max_cores` (currently 8) caps how many CPU cores your
   program may use (enforced hard on the Linux server).
 - **Illegal move / crash / malformed output**: the turn is forfeited and you draw
   penalty tiles (currently 1). Every turn outcome is logged and viewable on the

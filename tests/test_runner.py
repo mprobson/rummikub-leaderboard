@@ -22,7 +22,7 @@ RULES = {"initial_meld_minimum": 30}
 
 
 def make_limits(**kw):
-    base = dict(time_limit_seconds=5.0, max_cores=2, max_memory_mb=512,
+    base = dict(time_limit_seconds=5.0, max_cores=8, max_memory_mb=512,
                 max_output_bytes=65536, max_processes=64)
     base.update(kw)
     return Limits(**base)

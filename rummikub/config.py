@@ -8,7 +8,7 @@ import yaml
 DEFAULTS = {
     "limits": {
         "time_limit_seconds": 1.0,
-        "max_cores": 2,
+        "max_cores": 8,
         "max_memory_mb": 512,
         "max_output_bytes": 65536,
         "max_processes": 64,
