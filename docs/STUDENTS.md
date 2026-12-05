@@ -45,6 +45,10 @@ cd my-player        # contains run.sh, player.c, vendor/...
 zip -r ../submission.zip .
 ```
 
+If your zip instead has a single top-level folder (e.g. `cpp/run.sh` — this is
+what macOS Finder produces when you compress the folder), it is unwrapped
+automatically. `__MACOSX/` junk entries are ignored.
+
 Only your **latest** submission is active. You can see all your submissions on
 **My submissions**.
 
