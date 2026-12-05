@@ -65,3 +65,18 @@ Every tunable — per-turn `time_limit_seconds` (default 1.0), `max_cores`
 ├── submissions/         uploaded student code (gitignored)
 └── data/                leaderboard.db (gitignored)
 ```
+
+## Licenses
+
+This project's own code is under the **BSD 2-Clause License** — see
+[LICENSE](LICENSE). Copyright (c) 2026 Michael Robson.
+
+Third-party components:
+
+- `examples/c/vendor/cJSON` — MIT (Dave Gamble and cJSON contributors)
+- `examples/cpp/vendor/nlohmann/json` — MIT (Niels Lohmann)
+- Runtime dependencies (installed via `uv sync`) are all permissive
+  (MIT / BSD-2 / BSD-3 / Apache-2.0); each package's license ships in its
+  `dist-info` under `.venv/`.
+
+Student submissions remain the property of their authors.
