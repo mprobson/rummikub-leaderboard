@@ -43,6 +43,10 @@ echo '{"game_id":"test","turn":0,"you":"me","you_melded":false,"hand":["5R","6R"
   `run.sh` (`python3 player.py`), so plain Python submissions need no zip.
 - Your program runs with the submission directory as its working directory,
   with `HOME` and `TMPDIR` pointed at a writable per-game scratch directory.
+- Uploads are **smoke-tested**: one probe run of `run.sh` with a 30 s budget;
+  crash/hang/invalid output rejects the upload with an error. At each game
+  start there is one extra warm-up invocation (60 s budget, not charged to any
+  turn) so one-time builds don't eat the per-turn limit.
 
 ## Per-turn input (stdin, one JSON document)
 
@@ -163,8 +167,9 @@ Rules of persistent mode:
 - Flush stdout before exiting (`fflush(stdout)` in C, `std::endl`/`std::flush` in
   C++) and exit with status 0.
 - Compiled languages: compile **once** into the writable scratch dir (`$TMPDIR`)
-  and cache the binary there — it persists for the whole game, so compile time
-  is not charged against every turn's time limit. See `examples/c/run.sh`.
+  and cache the binary there — it persists for the whole game. The pre-game
+  warm-up invocation pays the first compile, so compile time is not charged
+  against any turn's time limit. See `examples/c/run.sh`.
 - Don't rely on wall-clock time inside your program; the engine kills the whole
   process tree at the deadline.
 - stdout+stderr are capped per turn (64 KiB by default); keep output small.

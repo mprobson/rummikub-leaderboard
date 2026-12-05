@@ -11,6 +11,7 @@ the engine, so the tournament can apply moves and penalties safely.
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import queue
@@ -193,7 +194,8 @@ class SubmissionRunner:
 
     def __init__(self, player_id: str, submission_dir: str, *, mode: str,
                  limits: Limits, rules: dict, scratch_root: str,
-                 entrypoint=("bash", "run.sh"), env_extra: dict | None = None):
+                 entrypoint=("bash", "run.sh"), env_extra: dict | None = None,
+                 warmup_time_limit_seconds: float = 60.0):
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
         self.player_id = player_id
@@ -205,6 +207,8 @@ class SubmissionRunner:
         self.scratch_root = scratch_root
         self.entrypoint = list(entrypoint)
         self.env_extra = env_extra or {}
+        self.warmup_time_limit_seconds = warmup_time_limit_seconds
+        self.warmup_result = None  # ProcResult of the pre-game warm-up, if any
         self._proc: _PersistentProc | None = None
         self._scratch: str | None = None
         self._cgroup = None
@@ -223,8 +227,24 @@ class SubmissionRunner:
     def begin_game(self, *, game_id: str, players: list, seed: int | None = None):
         self._scratch = make_scratch(self.scratch_root, f"{game_id}-{self.player_id}")
         self._cgroup = make_cgroup(f"{game_id}-{self.player_id}", self.limits)
+        self._warmup()
         if self.mode == "persistent":
             self._spawn(game_id, players)
+
+    def _warmup(self):
+        """One sandboxed warm-up invocation before turn 1, under a separate
+        (larger) budget. Its purpose is to let run.sh pay a one-time build into
+        the per-game $TMPDIR, so the per-turn limit only governs actual play.
+        Best effort: if the warm-up itself times out, turns will time out too
+        and be recorded as such. Set warmup_time_limit_seconds=0 to disable."""
+        if self.warmup_time_limit_seconds <= 0 or self._scratch is None:
+            return
+        wl = dataclasses.replace(self.limits, time_limit_seconds=self.warmup_time_limit_seconds)
+        self.warmup_result = run_captured(
+            self.entrypoint, cwd=self.submission_dir, env=self._env(),
+            input_text="", limits=wl,
+            attach=self._cgroup.attach if self._cgroup else None,
+        )
 
     def _spawn(self, game_id: str, players: list):
         self._kill_proc()
@@ -370,9 +390,79 @@ class BotRunner:
         pass
 
 
+def smoke_test_submission(submission_dir, *, mode: str, limits: Limits, rules: dict,
+                          limits_dict: dict, scratch_root: str,
+                          time_limit_seconds: float = 30.0,
+                          entrypoint=("bash", "run.sh")) -> tuple[bool, str]:
+    """Probe-run a submission once in a throwaway sandbox, in the configured
+    mode: per-turn gets one probe turn document on stdin; persistent gets
+    init -> ready -> turn -> move/draw. Returns (ok, detail). Used at upload
+    time so broken code is rejected with a clear error instead of timing out
+    on every turn of every game."""
+    if mode not in MODES:
+        return False, f"unknown runner mode {mode!r}"
+    scratch = make_scratch(scratch_root, "smoke")
+    cg = make_cgroup("smoke", limits)
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": scratch,
+        "TMPDIR": scratch,
+        "LANG": "C.UTF-8",
+    }
+    probe = dataclasses.replace(limits, time_limit_seconds=time_limit_seconds)
+    fields = dict(game_id="smoke", turn=0, player_id="smoke", you_melded=False,
+                  board=[], hand=["1R", "2R", "3R"],
+                  players=[{"id": "smoke", "tiles_left": 3}],
+                  rules=rules, limits=limits_dict)
+    try:
+        if mode == "per-turn":
+            res = run_captured(list(entrypoint), cwd=submission_dir, env=env,
+                               input_text=json.dumps(protocol._turn_doc(**fields)),
+                               limits=probe, attach=cg.attach)
+            if res.timed_out:
+                return False, f"timed out after {time_limit_seconds:g}s on the probe turn"
+            try:
+                parse_player_output(res.stdout.decode(errors="replace"))
+            except ProtocolError as exc:
+                tail = res.stderr.decode(errors="replace")[-200:]
+                return False, f"probe turn produced invalid output ({exc}); stderr: {tail}"
+            return True, "ok"
+        proc = _PersistentProc(list(entrypoint), cwd=submission_dir, env=env,
+                               limits=probe, attach=cg.attach)
+        try:
+            proc.send(init_message(player_id="smoke", game_id="smoke",
+                                   players=fields["players"], rules=rules,
+                                   limits=limits_dict))
+            reply = proc.recv(time_limit_seconds)
+            if reply is None:
+                tail = proc.stderr_tail()
+                return False, (f"no ready reply within {time_limit_seconds:g}s"
+                               + (f"; stderr: {tail}" if tail else ""))
+            try:
+                kind, _ = parse_reply(reply)
+            except ProtocolError as exc:
+                return False, f"bad init reply ({exc}): {reply[:200]}"
+            if kind != MSG_READY:
+                return False, f"expected ready, got {reply[:200]!r}"
+            proc.send(turn_message(**fields))
+            line = proc.recv(time_limit_seconds)
+            if line is None:
+                return False, f"no move reply within {time_limit_seconds:g}s"
+            try:
+                parse_reply(line)
+            except ProtocolError as exc:
+                return False, f"bad turn reply ({exc}): {line[:200]}"
+            return True, "ok"
+        finally:
+            proc.kill()
+    finally:
+        cg.destroy()
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 def make_runner(player_id: str, source: tuple, *, mode: str, limits: Limits,
                 rules: dict, limits_dict: dict, scratch_root: str,
-                entrypoint=("bash", "run.sh")):
+                entrypoint=("bash", "run.sh"), warmup_time_limit_seconds: float = 60.0):
     """source is ("bot", fn) or ("submission", dir)."""
     kind, ref = source
     if kind == "bot":
@@ -380,4 +470,5 @@ def make_runner(player_id: str, source: tuple, *, mode: str, limits: Limits,
         r.bind(rules, limits_dict)
         return r
     return SubmissionRunner(player_id, ref, mode=mode, limits=limits, rules=rules,
-                            scratch_root=scratch_root, entrypoint=entrypoint)
+                            scratch_root=scratch_root, entrypoint=entrypoint,
+                            warmup_time_limit_seconds=warmup_time_limit_seconds)

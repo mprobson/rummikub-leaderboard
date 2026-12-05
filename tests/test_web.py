@@ -23,6 +23,8 @@ def make_web_cfg(tmp: Path) -> dict:
     cfg["limits"]["time_limit_seconds"] = 3.0
     cfg["tournament"]["max_turns"] = 25  # keep the round fast
     cfg["runner"]["max_concurrent_games"] = 1
+    cfg["runner"]["warmup_time_limit_seconds"] = 0  # keep the round fast
+    cfg["submission"]["smoke_test_time_limit_seconds"] = 5.0
     cfg["web"]["admin_token"] = ADMIN_TOKEN
     return cfg
 

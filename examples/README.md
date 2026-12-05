@@ -28,4 +28,6 @@ bash run.sh < ../demo-input.json
 
 Note for compiled languages: `run.sh` compiles into `$TMPDIR` (the writable
 scratch dir the engine provides, which persists for the whole game) and caches
-the binary there, so compile time is paid once per game, not once per turn.
+the binary there. The engine also gives each player one warm-up invocation at
+game start with a separate 60 s budget, so the compile is paid once per game
+and never charged to a turn's time limit.

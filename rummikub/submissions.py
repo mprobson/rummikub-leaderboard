@@ -1,11 +1,14 @@
-"""Store a student submission: validate, persist to the DB, extract to disk."""
+"""Store a student submission: validate, smoke-test, persist to the DB, extract."""
 from __future__ import annotations
 
 import io
-import os
 import shutil
+import tempfile
 import zipfile
 from pathlib import Path
+
+from .runner import smoke_test_submission
+from .sandbox import Limits
 
 PY_WRAPPER_RUN_SH = '#!/usr/bin/env bash\nexec python3 "$(cd "$(dirname "$0")" && pwd)/player.py"\n'
 
@@ -54,33 +57,67 @@ def _extract_zip(data: bytes, dest: Path) -> None:
                 shutil.copyfileobj(src, out)
 
 
+def _smoke_test(cfg: dict, staging: Path):
+    """Probe-run the staged submission once (generous budget) so broken code is
+    rejected at upload with a clear error instead of timing out in games."""
+    sub_cfg = cfg.get("submission", {})
+    if not sub_cfg.get("smoke_test", True):
+        return
+    limits = Limits.from_config(cfg)
+    ok, detail = smoke_test_submission(
+        str(staging),
+        mode=cfg["runner"].get("mode", "per-turn"),
+        limits=limits,
+        rules={"initial_meld_minimum": int(cfg["tournament"].get("initial_meld_minimum", 30))},
+        limits_dict=limits.as_dict(),
+        scratch_root=cfg["paths"].get("scratch_dir", "data/scratch"),
+        time_limit_seconds=float(sub_cfg.get("smoke_test_time_limit_seconds", 30)),
+        entrypoint=tuple(sub_cfg.get("entrypoint", ["bash", "run.sh"])),
+    )
+    if not ok:
+        raise ValueError(
+            f"smoke test failed: {detail}. Fix run.sh so it answers one probe "
+            "turn (read JSON on stdin, print one JSON move) and resubmit."
+        )
+
+
 def store_submission(cfg: dict, db, student_id: int, filename: str, data: bytes) -> int:
     """Returns the new submission id (and makes it the active one).
 
     A single `.py` file is auto-wrapped in a generated run.sh; anything else is
     treated as a zip that must contain run.sh at its root (a single top-level
     wrapper folder is unwrapped automatically; __MACOSX junk is ignored).
-    Raises ValueError on a bad submission.
+    The staged code is smoke-tested before it is accepted.
+    Raises ValueError on a bad submission (nothing is stored in that case).
     """
     if not filename:
         raise ValueError("missing filename")
     if not (filename.endswith(".py") or filename.endswith(".zip")):
         raise ValueError("submission must be a .zip (with run.sh) or a single .py file")
-    sub_id = db.add_submission(student_id, filename, data)
-    dest = Path(cfg["paths"]["submissions_dir"]) / str(student_id) / str(sub_id)
-    dest.mkdir(parents=True, exist_ok=True)
-    if filename.endswith(".py"):
-        (dest / "player.py").write_bytes(data)
-        (dest / "run.sh").write_text(PY_WRAPPER_RUN_SH)
-    else:
-        try:
-            _extract_zip(data, dest)
-        except zipfile.BadZipFile as exc:
-            raise ValueError(f"not a valid zip: {exc}") from exc
-        if not (dest / "run.sh").exists():
-            raise ValueError(
-                "zip must contain run.sh at its root — select the files themselves "
-                "when zipping, not the enclosing folder (a single top-level folder "
-                "is fine, it gets unwrapped automatically)"
-            )
+    subs_root = Path(cfg["paths"]["submissions_dir"])
+    subs_root.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=subs_root))
+    try:
+        if filename.endswith(".py"):
+            (staging / "player.py").write_bytes(data)
+            (staging / "run.sh").write_text(PY_WRAPPER_RUN_SH)
+        else:
+            try:
+                _extract_zip(data, staging)
+            except zipfile.BadZipFile as exc:
+                raise ValueError(f"not a valid zip: {exc}") from exc
+            if not (staging / "run.sh").exists():
+                raise ValueError(
+                    "zip must contain run.sh at its root — select the files themselves "
+                    "when zipping, not the enclosing folder (a single top-level folder "
+                    "is fine, it gets unwrapped automatically)"
+                )
+        _smoke_test(cfg, staging)
+        sub_id = db.add_submission(student_id, filename, data)
+        dest = subs_root / str(student_id) / str(sub_id)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(staging), str(dest))
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     return sub_id

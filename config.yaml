@@ -10,11 +10,17 @@ limits:
 submission:
   entrypoint: ["bash", "run.sh"]      # run with the submission dir as cwd
   auto_wrap_single_python_file: true  # a lone .py upload gets a generated run.sh
+  smoke_test: true                    # probe-run run.sh once at upload; reject on
+                                      # crash/timeout/invalid output (see error msg)
+  smoke_test_time_limit_seconds: 30   # generous budget: covers a one-time compile
 
 runner:
   mode: "per-turn"            # "per-turn": spawn per turn, one JSON doc in/out.
                               # "persistent": one process per game, NDJSON protocol
                               # (init -> ready, turn -> move/draw, game_over).
+  warmup_time_limit_seconds: 60  # one extra sandboxed invocation per player at game
+                              # start (NOT charged to any turn): lets run.sh pay a
+                              # one-time compile into $TMPDIR. 0 disables.
   max_concurrent_games: 4     # games run in parallel on the server
   suspend_between_turns: true # persistent mode only: freeze (cgroup freezer on
                               # Linux, SIGSTOP elsewhere) every player except the

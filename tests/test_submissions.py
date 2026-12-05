@@ -27,6 +27,8 @@ class TestSubmissions(unittest.TestCase):
         self.cfg = load_config(str(ROOT / "config.yaml"))
         self.cfg["paths"]["database"] = str(Path(self.tmp.name) / "t.db")
         self.cfg["paths"]["submissions_dir"] = str(Path(self.tmp.name) / "subs")
+        self.cfg["paths"]["scratch_dir"] = str(Path(self.tmp.name) / "scratch")
+        self.cfg["submission"]["smoke_test"] = False  # layout tests don't run code
         self.db = DB(self.cfg["paths"]["database"])
         self.addCleanup(self.db.close)
         self.sid = self.db.add_student("alice", "tok")
@@ -86,6 +88,74 @@ class TestSubmissions(unittest.TestCase):
     def test_bad_extension(self):
         with self.assertRaisesRegex(ValueError, ".zip"):
             store_submission(self.cfg, self.db, self.sid, "x.txt", b"hi")
+
+
+DRAW_RUN_SH = '#!/bin/sh\nprintf \'{"draw":true}\\n\'\n'
+PERSISTENT_PLAYER = (
+    "import sys, json\n"
+    "for line in sys.stdin:\n"
+    "    m = json.loads(line)\n"
+    "    if m['type'] == 'init':\n"
+    "        print(json.dumps({'type': 'ready'}), flush=True)\n"
+    "    elif m['type'] == 'turn':\n"
+    "        print(json.dumps({'type': 'draw'}), flush=True)\n"
+)
+
+
+class TestSmokeTest(unittest.TestCase):
+    """With submission.smoke_test on, uploads are probe-run once and rejected
+    with a clear error if they crash, hang, or emit invalid output."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.cfg = load_config(str(ROOT / "config.yaml"))
+        self.cfg["paths"]["database"] = str(Path(self.tmp.name) / "t.db")
+        self.cfg["paths"]["submissions_dir"] = str(Path(self.tmp.name) / "subs")
+        self.cfg["paths"]["scratch_dir"] = str(Path(self.tmp.name) / "scratch")
+        self.cfg["submission"]["smoke_test"] = True
+        self.cfg["submission"]["smoke_test_time_limit_seconds"] = 3.0
+        self.db = DB(self.cfg["paths"]["database"])
+        self.addCleanup(self.db.close)
+        self.sid = self.db.add_student("alice", "tok")
+
+    def test_good_zip_accepted(self):
+        data = make_zip({"run.sh": DRAW_RUN_SH})
+        sub = store_submission(self.cfg, self.db, self.sid, "ok.zip", data)
+        self.assertTrue(sub)
+
+    def test_good_py_autowrap_accepted(self):
+        code = b'import sys, json\nprint(json.dumps({"draw": True}))\n'
+        sub = store_submission(self.cfg, self.db, self.sid, "player.py", code)
+        self.assertTrue(sub)
+
+    def test_garbage_output_rejected(self):
+        data = make_zip({"run.sh": "#!/bin/sh\necho hello\n"})
+        with self.assertRaisesRegex(ValueError, "smoke test failed"):
+            store_submission(self.cfg, self.db, self.sid, "bad.zip", data)
+        self.assertIsNone(self.db.active_submission(self.sid))  # nothing stored
+
+    def test_syntax_error_py_rejected(self):
+        with self.assertRaisesRegex(ValueError, "smoke test failed"):
+            store_submission(self.cfg, self.db, self.sid, "player.py", b"def broken(:\n")
+
+    def test_hanging_run_sh_rejected_as_timeout(self):
+        data = make_zip({"run.sh": "#!/bin/sh\nsleep 30\n"})
+        with self.assertRaisesRegex(ValueError, "timed out"):
+            store_submission(self.cfg, self.db, self.sid, "slow.zip", data)
+
+    def test_persistent_mode_smoke(self):
+        self.cfg["runner"]["mode"] = "persistent"
+        data = make_zip({"run.sh": "#!/bin/sh\nexec python3 player.py\n",
+                         "player.py": PERSISTENT_PLAYER})
+        sub = store_submission(self.cfg, self.db, self.sid, "p.zip", data)
+        self.assertTrue(sub)
+
+    def test_persistent_mode_garbage_rejected(self):
+        self.cfg["runner"]["mode"] = "persistent"
+        data = make_zip({"run.sh": "#!/bin/sh\necho garbage\n"})
+        with self.assertRaisesRegex(ValueError, "smoke test failed"):
+            store_submission(self.cfg, self.db, self.sid, "p.zip", data)
 
 
 if __name__ == "__main__":

@@ -49,6 +49,14 @@ If your zip instead has a single top-level folder (e.g. `cpp/run.sh` — this is
 what macOS Finder produces when you compress the folder), it is unwrapped
 automatically. `__MACOSX/` junk entries are ignored.
 
+Submissions are **smoke-tested at upload**: we run your `run.sh` once against a
+probe turn (30 s budget) and reject the upload with an error message if it
+crashes, hangs, or prints invalid JSON.
+
+At the start of each game your `run.sh` gets one **warm-up invocation** (60 s
+budget, not charged to any turn) — compile into `$TMPDIR` there and the binary
+is cached for the whole game, so the per-turn time limit only covers play.
+
 Only your **latest** submission is active. You can see all your submissions on
 **My submissions**.
 
@@ -75,7 +83,8 @@ every turn of every game — your move, its legality, and how long it took.
 - stdout must contain **exactly one JSON document**; debug output goes to stderr.
 - Use the JSON library in your language (see `examples/`); never hand-build JSON.
 - Compiled languages: compile once into `$TMPDIR` and cache the binary there
-  (see `examples/c/run.sh`) so compile time isn't charged to every turn.
+  (see `examples/c/run.sh`). The pre-game warm-up pays the first compile, so
+  compile time is never charged to a turn.
 - The replay page shows the exact stdin your program received — use it to debug.
 
 ## First milestone

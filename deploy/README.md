@@ -70,3 +70,8 @@ curl -s http://127.0.0.1:8000/api/leaderboard
 - Student code runs sandboxed per turn/game: wall-clock kill of the whole
   process group, output caps, cgroup cpu/memory/pids caps, frozen between turns
   in persistent mode, scratch dir under `data/scratch`.
+- Uploads are smoke-tested (one probe run, `submission.smoke_test_time_limit_seconds`
+  = 30 s default), and each player gets one pre-game warm-up invocation
+  (`runner.warmup_time_limit_seconds` = 60 s) so one-time compiles are not
+  charged to turns. Keep nginx `proxy_read_timeout` above the smoke-test limit
+  if you raise it (default 60 s is fine for the defaults).

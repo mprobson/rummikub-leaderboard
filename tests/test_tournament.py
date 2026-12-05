@@ -19,6 +19,7 @@ def make_test_config(tmp: Path, mode="per-turn") -> dict:
     cfg["paths"]["scratch_dir"] = str(tmp / "scratch")
     cfg["runner"]["mode"] = mode
     cfg["runner"]["max_concurrent_games"] = 1
+    cfg["runner"]["warmup_time_limit_seconds"] = 0  # keep sleeper-fixture games fast
     cfg["limits"]["time_limit_seconds"] = 5.0
     cfg["tournament"]["max_turns"] = 80  # keep games short; stock exhaustion ends them anyway
     return cfg

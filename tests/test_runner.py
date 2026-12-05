@@ -34,9 +34,10 @@ class RunnerBase(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.game = Game(["alice", "bob"], GameConfig(seed=3))
 
-    def make_runner(self, mode, path, **lim_kw):
+    def make_runner(self, mode, path, warmup=0.0, **lim_kw):
         return SubmissionRunner("alice", str(path), mode=mode, limits=make_limits(**lim_kw),
-                                rules=RULES, scratch_root=self.tmp.name)
+                                rules=RULES, scratch_root=self.tmp.name,
+                                warmup_time_limit_seconds=warmup)
 
 
 class TestPerTurnMode(RunnerBase):
@@ -72,6 +73,32 @@ class TestPerTurnMode(RunnerBase):
         out = r.take_turn(self.game, "g1")
         self.assertEqual(out.status, STATUS_TIMEOUT)
         self.assertLess(out.elapsed_ms, 5000)
+        r.end_game(game_id="g1", winner=None, scores={})
+
+
+class TestWarmup(RunnerBase):
+    """A submission whose first invocation per game pays a one-time build must
+    not burn the per-turn limit: the pre-game warm-up absorbs it."""
+
+    def test_warmup_absorbs_one_time_build(self):
+        r = self.make_runner("per-turn", FIXTURES / "slowbuild",
+                             time_limit_seconds=1.0, warmup=5.0)
+        r.begin_game(game_id="g1", players=self.game.players_view(), seed=3)
+        self.assertIsNotNone(r.warmup_result)
+        self.assertFalse(r.warmup_result.timed_out)
+        out = r.take_turn(self.game, "g1")
+        self.assertEqual(out.status, STATUS_DRAW)
+        self.assertLess(out.elapsed_ms, 1000)  # cache hit: no rebuild on turn 1
+        r.end_game(game_id="g1", winner=None, scores={})
+
+    def test_without_warmup_build_times_out_every_turn(self):
+        r = self.make_runner("per-turn", FIXTURES / "slowbuild",
+                             time_limit_seconds=1.0, warmup=0.0)
+        r.begin_game(game_id="g1", players=self.game.players_view(), seed=3)
+        self.assertIsNone(r.warmup_result)
+        for _ in range(2):
+            out = r.take_turn(self.game, "g1")
+            self.assertEqual(out.status, STATUS_TIMEOUT)  # killed mid-build, no cache
         r.end_game(game_id="g1", winner=None, scores={})
 
 

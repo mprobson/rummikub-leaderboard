@@ -72,6 +72,7 @@ class Tournament:
         self.rules = {"initial_meld_minimum": int(tcfg.get("initial_meld_minimum", 30))}
         self.limits_dict = self.limits.as_dict()
         self.mode = cfg["runner"].get("mode", "per-turn")
+        self.warmup_time_limit_seconds = float(cfg["runner"].get("warmup_time_limit_seconds", 60.0))
         self.entrypoint = tuple(cfg["submission"].get("entrypoint", ["bash", "run.sh"]))
         self.scratch_root = cfg["paths"].get("scratch_dir", "data/scratch")
         self.penalty = int(tcfg.get("invalid_move_penalty_tiles", 1))
@@ -99,7 +100,8 @@ class Tournament:
         runners = {
             p: make_runner(p, sources[p], mode=self.mode, limits=self.limits,
                            rules=self.rules, limits_dict=self.limits_dict,
-                           scratch_root=self.scratch_root, entrypoint=self.entrypoint)
+                           scratch_root=self.scratch_root, entrypoint=self.entrypoint,
+                           warmup_time_limit_seconds=self.warmup_time_limit_seconds)
             for p in game.players
         }
         for p, r in runners.items():
