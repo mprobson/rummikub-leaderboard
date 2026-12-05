@@ -48,7 +48,7 @@ run-round, standings, games, show-game, demo).
 ## Configuration
 
 Every tunable — per-turn `time_limit_seconds` (default 1.0), `max_cores`
-(default 2), tournament format and counts, scoring, web settings — lives in
+(default 8), tournament format and counts, scoring, web settings — lives in
 [`config.yaml`](config.yaml).
 
 ## Layout
