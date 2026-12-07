@@ -1,0 +1,172 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.9.1] - 2026-12-07
+
+### Added
+
+- `CHANGELOG.md` (this file), following Keep a Changelog 1.1.0.
+
+## [0.9.0] - 2026-12-05
+
+### Added
+
+- `docs/RULES.md`: student-facing rules explainer — how melding works (valid
+  runs/groups, joker rules, tile conservation with free board rearrangement,
+  the ≥ 30-point initial meld) and how scoring works (winner-takes-pot,
+  end-of-game conditions, penalty tiles), with worked examples verified
+  against the engine. Linked from `STUDENTS.md`, `PROTOCOL.md`, and
+  `CLASS-INTRO.md`.
+
+## [0.8.0] - 2026-12-05
+
+### Added
+
+- Randomized table seating and starting player: each game now shuffles the
+  within-table player order using the game seed (the player list is both
+  seating and turn order, and games start at index 0). The round-robin
+  schedule (who meets whom) is unchanged. Disable with
+  `tournament.shuffle_seating: false`.
+- New top-level `seed` config option: `null` (default) for fresh randomness
+  every run, or an integer for fully reproducible schedules, shuffles, and
+  decks.
+
+## [0.7.0] - 2026-12-05
+
+### Added
+
+- Student self-serve **practice games**: a "Run practice game vs bots" button
+  on the submissions page (`POST /practice`) runs one game in the background
+  against bots filling the table. Practice games are recorded with
+  `games.is_practice=1` (round 0), shown in the games list with a badge and
+  full replay, but excluded from the leaderboard. Limited to one unfinished
+  practice game per student. New CLI command: `python -m rummikub.cli practice
+  <name> <token>`.
+- `games.is_practice` column with automatic migration for existing databases.
+
+### Changed
+
+- `cli demo` games are now marked as practice games, so they no longer
+  appear on the leaderboard.
+
+## [0.6.0] - 2026-12-05
+
+### Added
+
+- **Pre-game warm-up**: each player gets one sandboxed warm-up invocation at
+  game start (`runner.warmup_time_limit_seconds`, default 60 s, not charged
+  to any turn), so one-time compiles into the per-game `$TMPDIR` don't eat
+  the per-turn time limit. Set to 0 to disable.
+- **Upload smoke test** (`submission.smoke_test`, default on, 30 s budget):
+  submissions are probe-run once at upload (per-turn probe document, or the
+  persistent init→ready→turn handshake) and rejected with a clear error if
+  they crash, hang, or emit invalid output. Broken submissions are no longer
+  stored.
+
+### Fixed
+
+- Compiled submissions (e.g. the C++ starter) no longer time out on every
+  turn under the 1 s limit: previously the compile was killed mid-build before
+  the cached binary was written, so each turn recompiled and timed out.
+
+## [0.5.1] - 2026-12-05
+
+### Fixed
+
+- Submitted zips with a single top-level wrapper folder (what macOS Finder
+  produces when compressing a folder, e.g. `cpp/run.sh`) are now unwrapped
+  automatically instead of being rejected with "zip must contain run.sh at
+  its root". `__MACOSX/`, AppleDouble `._*`, and `.DS_Store` entries are
+  skipped on extraction, and absolute paths / `..` traversal are rejected
+  explicitly.
+
+## [0.5.0] - 2026-12-03
+
+### Added
+
+- BSD 2-Clause `LICENSE` (copyright Michael Robson) and a Licenses section in
+  the README.
+- Minimal starter players: the `examples/` starters (Python, persistent
+  Python, C, C++) are now bare I/O skeletons that always draw — just
+  stdin/stdout JSON handling, no strategy.
+
+### Changed
+
+- `tournament.invalid_move_penalty_tiles` default changed from 3 to 1.
+- `limits.max_cores` default changed from 2 to 8 to match the deployment
+  environment.
+
+## [0.4.0] - 2026-12-01
+
+### Added
+
+- Web application (`web/`): token login (name + instructor-issued token,
+  HMAC-signed session cookie), code submission (zip / single `.py` /
+  pasted code), leaderboard (`/` and `/api/leaderboard`), game list and
+  turn-by-turn replay, and an admin dashboard (add students, run rounds in
+  the background, job status) protected by the admin token.
+- Student docs: `docs/STUDENTS.md` quick start + FAQ, `docs/CLASS-INTRO.md`
+  15-minute in-class intro script.
+- `deploy/`: systemd unit (with `Delegate=yes` for cgroups v2), nginx site
+  snippet, and a deployment README (Linux server, certbot, verification).
+
+## [0.3.0] - 2026-12-01
+
+### Added
+
+- Sandboxed runner (`rummikub/runner.py`, `rummikub/sandbox.py`) with both
+  execution modes behind `runner.mode`: `per-turn` (spawn per turn, one JSON
+  document in/out) and `persistent` (one NDJSON process per game:
+  init→ready, turn→move/draw, game_over; a timeout kills and respawns, losing
+  in-memory state).
+- Resource limits enforced per invocation: wall-clock kill of the whole
+  process group, stdout/stderr caps, fork-bomb guard, and on Linux with
+  cgroups v2 hard `cpu.max` / `memory.max` / `pids.max` caps (`limits.*` in
+  `config.yaml`). On macOS the core/memory caps degrade to best-effort.
+- Between-turn scheduling control for persistent mode
+  (`runner.suspend_between_turns`): non-current players are frozen via the
+  cgroup freezer on Linux (catches `setsid` escapees) or SIGSTOP of the
+  process group elsewhere.
+- Baseline bots (`rummikub/bots.py`): `random-legal` and `greedy` (plays the
+  move minimizing remaining hand value); used to fill empty seats and in
+  practice/demo games.
+- Tournament engine (`rummikub/tournament.py`): circle-method round-robin
+  schedule with bye dummy (every pair meets), tables of up to `table_size`,
+  winner-takes-pot scoring, per-turn logging to SQLite, configurable rounds.
+- Instructor CLI (`rummikub/cli.py`): `add-student`, `submit`, `run-round`,
+  `standings`, `games`, `show-game`, `demo`.
+- SQLite storage layer (`rummikub/db.py`): students, submissions, games,
+  turns, scores.
+
+## [0.2.0] - 2026-12-01
+
+### Added
+
+- Game engine (`rummikub/engine.py`): deck, runs/groups validation with wild
+  jokers, full-board move legality (valid sets, tile conservation, ≥ 30-point
+  initial meld, at-least-one-hand-tile), win/stock/turn-limit endings,
+  winner-takes-pot scoring. Pure logic, fully unit-tested.
+- Player protocol (`rummikub/protocol.py`, `docs/PROTOCOL.md`): per-turn JSON
+  document on stdin, one JSON move on stdout (`{"board": ..., "hand": ...}`
+  or `{"draw": true}`), plus the persistent-mode NDJSON envelope. Turn input
+  includes `you_melded` so per-turn processes can enforce the initial-meld
+  rule.
+- Starter players in `examples/` (Python, persistent Python, C with vendored
+  cJSON, C++ with vendored nlohmann/json) and `examples/demo-input.json`.
+- Reproducible environment via `uv` (`pyproject.toml` + `uv.lock`).
+- Test suite (`tests/`): engine, protocol, runner/sandbox, bots, tournament,
+  db, config, web end-to-end.
+
+## [0.1.0] - 2026-12-01
+
+### Added
+
+- `PLANNING.md`: architecture, interface contract, sandboxing design,
+  tournament/scoring design, web app plan, decisions log.
+- Initial `config.yaml` with all tunables (time limit, core/memory/output/
+  process caps, runner mode, tournament format and scoring).

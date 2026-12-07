@@ -55,12 +55,13 @@ Every tunable — per-turn `time_limit_seconds` (default 1.0), `max_cores`
 
 ```
 ├── PLANNING.md          architecture + decisions log
+├── CHANGELOG.md         release history (Keep a Changelog format)
 ├── config.yaml          all tunables
 ├── pyproject.toml       uv project (canonical dependency source)
 ├── uv.lock              pinned dependencies
 ├── rummikub/            engine, protocol, runner, tournament, db
 ├── web/                 FastAPI app, templates, static
-├── docs/PROTOCOL.md     student-facing protocol spec
+├── docs/                PROTOCOL.md (student spec), RULES.md, STUDENTS.md, CLASS-INTRO.md
 ├── tests/               unittest suite (pytest-compatible)
 ├── submissions/         uploaded student code (gitignored)
 └── data/                leaderboard.db (gitignored)
