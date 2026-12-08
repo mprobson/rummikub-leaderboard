@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Documented the release & changelog process in `PLANNING.md` (§13): every
+  change updates `[Unreleased]` in this file on its feature branch; releases
+  are cut by moving `[Unreleased]` into a new dated version section and
+  tagging `vX.Y.Z` (rebase + `--ff-only`, linear history).
+
 ## [0.9.1] - 2026-12-07
 
 ### Added

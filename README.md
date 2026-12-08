@@ -54,8 +54,8 @@ Every tunable — per-turn `time_limit_seconds` (default 1.0), `max_cores`
 ## Layout
 
 ```
-├── PLANNING.md          architecture + decisions log
-├── CHANGELOG.md         release history (Keep a Changelog format)
+├── PLANNING.md          architecture + decisions log + release/changelog process (§13)
+├── CHANGELOG.md         release history (Keep a Changelog format; update [Unreleased] with every change)
 ├── config.yaml          all tunables
 ├── pyproject.toml       uv project (canonical dependency source)
 ├── uv.lock              pinned dependencies

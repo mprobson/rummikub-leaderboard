@@ -333,3 +333,27 @@ Tunables you plan to tweak later: `time_limit_seconds` (start 1.0), `max_cores`
    game replay, admin round runner (background jobs); `docs/STUDENTS.md` quick
    start; `deploy/` for the Linux server. Tests via FastAPI TestClient.
 4. **M4 — Admin round runner + student docs + sample bot**, then a full dry-run tournament.
+
+## 13. Release & changelog process (maintainer note)
+
+`CHANGELOG.md` follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
+and versions follow semver; **each git tag `vX.Y.Z` corresponds to one changelog
+section with the same date as the tag**.
+
+When making any change:
+
+1. Work on a feature branch; keep history linear — **rebase the branch onto
+   `main`, then merge with `--ff-only`** (never merge commits).
+2. In the same branch, add entries to the `[Unreleased]` section of
+   `CHANGELOG.md` under the right group (`Added` / `Changed` / `Fixed` /
+   `Removed` / `Security`), written for the reader (what changed and why it
+   matters), not as raw commit subjects.
+3. When cutting a release: move everything under `[Unreleased]` into a new
+   `[X.Y.Z] - YYYY-MM-DD` section (leave `[Unreleased]` empty), pick the
+   version per semver (patch = fixes/docs, minor = backwards-compatible
+   features, major = breaking changes to the student protocol), create the
+   tag `vX.Y.Z` on the merge commit, and push branch + tags.
+4. Docs-only changes still get a changelog line (under `Added` or `Changed`);
+   config default changes go under `Changed` and must be reflected in
+   `config.yaml` comments and the student docs (`STUDENTS.md`/`PROTOCOL.md`)
+   in the same commit.
