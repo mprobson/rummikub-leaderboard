@@ -75,6 +75,18 @@ class TestPerTurnMode(RunnerBase):
         self.assertLess(out.elapsed_ms, 5000)
         r.end_game(game_id="g1", winner=None, scores={})
 
+    def test_noop_move_counts_as_draw_not_ok(self):
+        r = self.make_runner("per-turn", FIXTURES / "noop")
+        r.begin_game(game_id="g1", players=self.game.players_view(), seed=3)
+        hand_before = len(self.game.hands["alice"])
+        out = r.take_turn(self.game, "g1")
+        self.assertEqual(out.status, STATUS_DRAW)  # not STATUS_OK: a no-op is a draw
+        self.assertIn("pass", out.reason)
+        # and the tournament applies a real draw: hand grows by one stock tile
+        self.game.draw("alice")
+        self.assertEqual(len(self.game.hands["alice"]), hand_before + 1)
+        r.end_game(game_id="g1", winner=None, scores={})
+
 
 class TestWarmup(RunnerBase):
     """A submission whose first invocation per game pays a one-time build must

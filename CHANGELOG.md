@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   turn costs precisely one drawn tile — the penalty is *not* added on top of
   a normal draw (it never was; the forfeit replaces the draw). `config.yaml`
   and the student docs now state this explicitly.
+- A no-op move (returning the board and hand unchanged) is now classified as a
+  **draw** instead of an OK pass, matching `PROTOCOL.md`/`RULES.md`. This also
+  closes the only unbounded-game loophole, so `tournament.max_turns` remains
+  purely a safety cap.
 
 ## [0.9.1] - 2026-12-07
 

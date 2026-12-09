@@ -78,12 +78,16 @@ def turn_doc_for(game: Game, game_id: str, player_id: str, rules: dict, limits_d
 
 
 def classify_move(game: Game, player_id: str, input_doc: dict, board, hand, **kw) -> TurnOutcome:
-    """Engine-check a parsed move; returns ok or invalid."""
-    ok, reason, _ = check_move(
+    """Engine-check a parsed move; returns ok, draw, or invalid. A move that
+    plays no hand tile (unchanged board/hand) is not illegal — it counts as a
+    draw, per PROTOCOL.md."""
+    ok, reason, played = check_move(
         game.board, game.hands[player_id], board, hand,
         has_melded=player_id in game.melded,
         initial_meld_min=game.config.initial_meld_min,
     )
+    if ok and not played:
+        return TurnOutcome(STATUS_DRAW, input_doc, reason="pass (no hand tiles played)", **kw)
     status = STATUS_OK if ok else STATUS_INVALID
     return TurnOutcome(status, input_doc, board=board if ok else None,
                        hand=hand if ok else None, reason=reason, **kw)
