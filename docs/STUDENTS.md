@@ -63,6 +63,10 @@ to play your active submission against bots right away. Practice games show up
 under **Games** with full replay but do **not** count on the leaderboard (one
 running at a time per student).
 
+Every accepted submission is recorded in your personal git history (you can add
+a short note when submitting). **My submissions** lists all versions with a
+**vs previous** diff link; only you (and the instructor) can see your history.
+
 ## 4. Play
 
 The instructor runs tournament **rounds** (round-robin: you play everyone). After

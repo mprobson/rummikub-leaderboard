@@ -7,6 +7,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from . import gitstore
 from .runner import smoke_test_submission
 from .sandbox import Limits
 
@@ -81,13 +82,15 @@ def _smoke_test(cfg: dict, staging: Path):
         )
 
 
-def store_submission(cfg: dict, db, student_id: int, filename: str, data: bytes) -> int:
+def store_submission(cfg: dict, db, student_id: int, filename: str, data: bytes, *,
+                     source: str = "web", note: str = "") -> int:
     """Returns the new submission id (and makes it the active one).
 
     A single `.py` file is auto-wrapped in a generated run.sh; anything else is
     treated as a zip that must contain run.sh at its root (a single top-level
     wrapper folder is unwrapped automatically; __MACOSX junk is ignored).
-    The staged code is smoke-tested before it is accepted.
+    The staged code is smoke-tested before it is accepted, then committed to
+    the student's git history repo (gitstore; best-effort if git is missing).
     Raises ValueError on a bad submission (nothing is stored in that case).
     """
     if not filename:
@@ -113,7 +116,13 @@ def store_submission(cfg: dict, db, student_id: int, filename: str, data: bytes)
                     "is fine, it gets unwrapped automatically)"
                 )
         _smoke_test(cfg, staging)
-        sub_id = db.add_submission(student_id, filename, data)
+        name = db.student_name(student_id) or str(student_id)
+        try:
+            sha = gitstore.commit_tree(cfg, name, str(staging), f"submission ({source}, {filename})")
+        except Exception:
+            sha = None  # git history is best-effort; never block a valid submission
+        sub_id = db.add_submission(student_id, filename, data, source=source,
+                                   note=note, git_commit=sha)
         dest = subs_root / str(student_id) / str(sub_id)
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(staging), str(dest))

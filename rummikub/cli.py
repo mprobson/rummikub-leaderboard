@@ -57,7 +57,8 @@ def cmd_submit(args):
     if not path.exists():
         sys.exit(f"no such file: {path}")
     try:
-        sub_id = store_submission(cfg, db, student["id"], path.name, path.read_bytes())
+        sub_id = store_submission(cfg, db, student["id"], path.name, path.read_bytes(),
+                                  source="cli", note=getattr(args, "note", ""))
     except ValueError as exc:
         sys.exit(f"error: {exc}")
     print(f"submission #{sub_id} ({path.name}) stored and active for {args.name}")
@@ -77,6 +78,47 @@ def cmd_run_round(args):
     print(f"\nround {args.round} complete: {len(results)} game(s)")
     for res in results:
         print(f"  {res.game_id}: players={res.players} winner={res.winner} scores={res.scores}")
+
+
+def cmd_history(args):
+    """List a student's submissions (newest first) with source/note/git sha."""
+    cfg = load_config(args.config)
+    db = _db(cfg)
+    with db._lock:
+        student = db.conn.execute("SELECT * FROM students WHERE name=?", (args.name,)).fetchone()
+    if not student:
+        sys.exit(f"no such student: {args.name}")
+    rows = db.list_submissions(student["id"])
+    if not rows:
+        print("no submissions yet")
+        return
+    print(f"{'#':<4} {'uploaded':<20} {'source':<6} {'active':<6} {'git':<9} note")
+    import datetime
+    for r in rows:
+        when = datetime.datetime.fromtimestamp(r["created_at"]).strftime("%Y-%m-%d %H:%M:%S")
+        sha = (r["git_commit"] or "-")[:8]
+        print(f"{r['id']:<4} {when:<20} {r['source']:<6} "
+              f"{'yes' if r['is_active'] else 'no':<6} {sha:<9} {r['note']}  ({r['filename']})")
+
+
+def cmd_diff(args):
+    """Show the git diff between two of a student's submissions."""
+    cfg = load_config(args.config)
+    db = _db(cfg)
+    with db._lock:
+        student = db.conn.execute("SELECT * FROM students WHERE name=?", (args.name,)).fetchone()
+    if not student:
+        sys.exit(f"no such student: {args.name}")
+    rows = {r["id"]: r for r in db.list_submissions(student["id"])}
+    a, b = rows.get(args.from_id), rows.get(args.to_id)
+    if not a or not b or not a["git_commit"] or not b["git_commit"]:
+        sys.exit("need two submissions with git commits")
+    from . import gitstore
+    d = gitstore.diff(cfg, args.name, a["git_commit"], b["git_commit"])
+    if d is None:
+        sys.exit("could not compute diff")
+    print(d["stat"])
+    print(d["patch"])
 
 
 def cmd_practice(args):
@@ -164,7 +206,18 @@ def main(argv=None):
     p.add_argument("name")
     p.add_argument("token")
     p.add_argument("file")
+    p.add_argument("--note", default="", help="short note recorded in the submission history")
     p.set_defaults(fn=cmd_submit)
+
+    p = sub.add_parser("history", help="list a student's submissions (newest first)")
+    p.add_argument("name")
+    p.set_defaults(fn=cmd_history)
+
+    p = sub.add_parser("diff", help="git diff between two of a student's submissions")
+    p.add_argument("name")
+    p.add_argument("from_id", type=int)
+    p.add_argument("to_id", type=int)
+    p.set_defaults(fn=cmd_diff)
 
     p = sub.add_parser("run-round", help="run a tournament round with all active submissions")
     p.add_argument("--round", type=int, default=1)

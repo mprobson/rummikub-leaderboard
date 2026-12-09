@@ -19,6 +19,7 @@ def make_web_cfg(tmp: Path) -> dict:
     cfg = load_config(str(ROOT / "config.yaml"))
     cfg["paths"]["database"] = str(tmp / "web.db")
     cfg["paths"]["submissions_dir"] = str(tmp / "subs")
+    cfg["paths"]["repos_dir"] = str(tmp / "repos")
     cfg["paths"]["scratch_dir"] = str(tmp / "scratch")
     cfg["limits"]["time_limit_seconds"] = 3.0
     cfg["tournament"]["max_turns"] = 25  # keep the round fast
@@ -211,6 +212,46 @@ class TestWeb(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("already have a practice game running", r.text)
         self.assertEqual(len(self.db.games()), 1)  # no second game created
+
+    # --- submission history (git) --------------------------------------------
+    @unittest.skipUnless(__import__("shutil").which("git"), "git not installed")
+    def test_submission_history_and_diff(self):
+        self.login()
+        code1 = (ROOT / "examples" / "python" / "player.py").read_bytes()
+        self.client.post("/submit", data={"code": code1.decode(), "filename": "player.py",
+                                          "note": "v1 starter"})
+        code2 = code1 + b"\n# v2: still draws\n"
+        self.client.post("/submit", data={"code": code2.decode(), "filename": "player.py",
+                                          "note": "v2 comment"})
+        r = self.client.get("/submissions")
+        self.assertIn("v2 comment", r.text)
+        self.assertIn("v1 starter", r.text)
+        self.assertIn("vs previous", r.text)
+        rows = self.db.list_submissions(self.sid)
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(r["git_commit"] for r in rows))
+        new, old = rows[0], rows[1]
+
+        r = self.client.get(f"/submissions/diff?from={old['id']}&to={new['id']}")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("v2: still draws", r.text)
+
+        # privacy: another student cannot diff alice's submissions
+        self.db.add_student("bob", "tok2")
+        self.client.cookies.clear()
+        self.login("bob", "tok2")
+        r = self.client.get(f"/submissions/diff?from={old['id']}&to={new['id']}",
+                            follow_redirects=False)
+        self.assertEqual(r.status_code, 403)
+
+        # admin can view history + diff for any student
+        r = self.client.get("/admin/history/alice", headers={"x-admin-token": ADMIN_TOKEN})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("v1 starter", r.text)
+        r = self.client.get(f"/admin/diff/alice?from={old['id']}&to={new['id']}",
+                            headers={"x-admin-token": ADMIN_TOKEN})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("v2: still draws", r.text)
 
 
 if __name__ == "__main__":

@@ -21,7 +21,10 @@ CREATE TABLE IF NOT EXISTS submissions(
   filename TEXT NOT NULL,
   code BLOB,
   created_at REAL NOT NULL,
-  is_active INTEGER NOT NULL DEFAULT 1
+  is_active INTEGER NOT NULL DEFAULT 1,
+  git_commit TEXT,
+  source TEXT NOT NULL DEFAULT 'web',
+  note TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS games(
   id TEXT PRIMARY KEY,
@@ -75,6 +78,13 @@ class DB:
         if "is_practice" not in cols:
             self.conn.execute("ALTER TABLE games ADD COLUMN is_practice INTEGER NOT NULL DEFAULT 0")
             self.conn.commit()
+        # migrate older databases that predate the git-history columns
+        sub_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(submissions)")}
+        for col, decl in (("git_commit", "TEXT"), ("source", "TEXT NOT NULL DEFAULT 'web'"),
+                          ("note", "TEXT NOT NULL DEFAULT ''")):
+            if col not in sub_cols:
+                self.conn.execute(f"ALTER TABLE submissions ADD COLUMN {col} {decl}")
+        self.conn.commit()
         self._lock = threading.Lock()
 
     def close(self):
@@ -108,18 +118,35 @@ class DB:
             ).fetchall()
 
     # --- submissions ------------------------------------------------------
-    def add_submission(self, student_id: int, filename: str, code: bytes) -> int:
+    def add_submission(self, student_id: int, filename: str, code: bytes, *,
+                       source: str = "web", note: str = "", git_commit: str | None = None) -> int:
         with self._lock:
             self.conn.execute(
                 "UPDATE submissions SET is_active=0 WHERE student_id=?", (student_id,)
             )
             cur = self.conn.execute(
-                "INSERT INTO submissions(student_id, filename, code, created_at, is_active)"
-                " VALUES (?,?,?,?,1)",
-                (student_id, filename, code, time.time()),
+                "INSERT INTO submissions(student_id, filename, code, created_at, is_active,"
+                " git_commit, source, note) VALUES (?,?,?,?,1,?,?,?)",
+                (student_id, filename, code, time.time(), git_commit, source, note[:200]),
             )
             self.conn.commit()
             return cur.lastrowid
+
+    def student_name(self, student_id: int) -> str | None:
+        with self._lock:
+            row = self.conn.execute("SELECT name FROM students WHERE id=?", (student_id,)).fetchone()
+            return row["name"] if row else None
+
+    def list_submissions(self, student_id: int):
+        with self._lock:
+            return self.conn.execute(
+                "SELECT id, filename, created_at, is_active, git_commit, source, note"
+                " FROM submissions WHERE student_id=? ORDER BY id DESC", (student_id,)
+            ).fetchall()
+
+    def submission_by_id(self, sub_id: int):
+        with self._lock:
+            return self.conn.execute("SELECT * FROM submissions WHERE id=?", (sub_id,)).fetchone()
 
     def active_submission(self, student_id: int):
         with self._lock:

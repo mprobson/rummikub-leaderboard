@@ -39,10 +39,11 @@
   </form>
   <h2>Students</h2>
   <table>
-    <tr><th>#</th><th>Name</th><th>Email</th><th>Active submission</th></tr>
+    <tr><th>#</th><th>Name</th><th>Email</th><th>Active submission</th><th>History</th></tr>
     {% for s in students %}
     <tr><td>{{ s.id }}</td><td>{{ s.name }}</td><td>{{ s.email or "" }}</td>
-        <td>{{ s.active_submission or "—" }}</td></tr>
+        <td>{{ s.active_submission or "—" }}</td>
+        <td><a href="/admin/history/{{ s.name }}">git log / diffs</a></td></tr>
     {% endfor %}
   </table>
 </div>

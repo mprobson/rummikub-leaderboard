@@ -15,11 +15,12 @@ import threading
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from rummikub import gitstore
 from rummikub.config import load_config
 from rummikub.db import DB
 from rummikub.submissions import store_submission
@@ -128,7 +129,7 @@ def create_app(cfg: dict) -> FastAPI:
     @app.post("/submit")
     async def submit(request: Request,
                      file: UploadFile | None = File(None),
-                     code: str = Form(""), filename: str = Form("")):
+                     code: str = Form(""), filename: str = Form(""), note: str = Form("")):
         student = require_student(request)
         if file is not None and file.filename:
             fname, data = file.filename, await file.read()
@@ -138,20 +139,61 @@ def create_app(cfg: dict) -> FastAPI:
         else:
             return page(request, "submit.html", error="Upload a .zip or .py file, or paste code.")
         try:
-            sub_id = store_submission(cfg, db, student["id"], fname, data)
+            sub_id = store_submission(cfg, db, student["id"], fname, data,
+                                      source="web", note=note)
         except ValueError as exc:
             return page(request, "submit.html", error=str(exc))
         return page(request, "submit.html", ok=f"Submission #{sub_id} ({fname}) is now active.")
 
+    def _history_rows(student_id: int):
+        return db.list_submissions(student_id)
+
+    def _diff_page(request: Request, name: str, from_id: int, to_id: int, back: str):
+        row_from = db.submission_by_id(from_id)
+        row_to = db.submission_by_id(to_id)
+        if not row_from or not row_to:
+            raise HTTPException(404, "no such submission")
+        if not row_from["git_commit"] or not row_to["git_commit"]:
+            return page(request, "diff.html", error="git history unavailable for these submissions",
+                        back=back, student_name=name)
+        d = gitstore.diff(cfg, name, row_from["git_commit"], row_to["git_commit"])
+        if d is None:
+            return page(request, "diff.html", error="could not compute diff",
+                        back=back, student_name=name)
+        return page(request, "diff.html", student_name=name, back=back,
+                    from_id=from_id, to_id=to_id, stat=d["stat"],
+                    patch=d["patch"], truncated=d["truncated"])
+
     @app.get("/submissions", response_class=HTMLResponse)
     async def my_submissions(request: Request, error: str = ""):
         student = require_student(request)
+        rows = _history_rows(student["id"])
+        return page(request, "submissions.html", rows=rows, error=error,
+                    student_name=student["name"], back=None)
+
+    @app.get("/submissions/diff", response_class=HTMLResponse)
+    async def my_diff(request: Request, from_: int = Query(0, alias="from"), to: int = 0):
+        student = require_student(request)
+        for sid in (from_, to):
+            row = db.submission_by_id(sid)
+            if row and row["student_id"] != student["id"]:
+                raise HTTPException(403, "not your submission")
+        return _diff_page(request, student["name"], from_, to, back="/submissions")
+
+    @app.get("/admin/history/{name}", response_class=HTMLResponse)
+    async def admin_history(request: Request, name: str):
+        require_admin(request)
         with db._lock:
-            rows = db.conn.execute(
-                "SELECT id, filename, created_at, is_active FROM submissions"
-                " WHERE student_id=? ORDER BY id DESC", (student["id"],)
-            ).fetchall()
-        return page(request, "submissions.html", rows=rows, error=error)
+            student = db.conn.execute("SELECT * FROM students WHERE name=?", (name,)).fetchone()
+        if not student:
+            raise HTTPException(404, "no such student")
+        return page(request, "submissions.html", rows=_history_rows(student["id"]),
+                    student_name=name, back=f"/admin/history/{name}", admin=True, student=student)
+
+    @app.get("/admin/diff/{name}", response_class=HTMLResponse)
+    async def admin_diff(request: Request, name: str, from_: int = Query(0, alias="from"), to: int = 0):
+        require_admin(request)
+        return _diff_page(request, name, from_, to, back=f"/admin/history/{name}")
 
     @app.post("/practice")
     async def practice(request: Request):

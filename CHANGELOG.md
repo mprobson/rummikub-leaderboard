@@ -27,8 +27,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   purely a safety cap.
 - `PLANNING.md` §14: proposal for submission history via per-student git repos
   (phase 1: mirror uploads + history/diff UI; phase 2: `git push` to `main`
-  over HTTPS with existing tokens; phase 3: SSH keys). Proposed, not yet
-  implemented.
+  over HTTPS with existing tokens; phase 3: SSH keys).
+
+### Added
+
+- **Submission history via per-student git repos (phase 1 of PLANNING.md §14):**
+  every accepted submission is committed to a bare repo at
+  `repos/<name>.git` (new `paths.repos_dir`, gitignored) via git plumbing.
+  `submissions` gains `git_commit` / `source` / `note` columns (auto-migrated).
+  Students see all versions + a "vs previous" unified diff on **My
+  submissions** (with an optional note field on submit); the admin gets a
+  per-student history page (`/admin/history/<name>` + diffs). New CLI:
+  `history <name>`, `diff <name> <idA> <idB>`, `submit --note`. Git history is
+  best-effort — a missing `git` binary never blocks a valid submission.
 
 ## [0.9.1] - 2026-12-07
 

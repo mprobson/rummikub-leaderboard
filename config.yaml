@@ -52,5 +52,6 @@ web:
 
 paths:
   submissions_dir: "submissions"
+  repos_dir: "repos"          # per-student bare git repos (submission history)
   database: "data/leaderboard.db"
   scratch_dir: "data/scratch"

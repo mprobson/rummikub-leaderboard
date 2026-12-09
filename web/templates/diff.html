@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Diff: {{ student_name }} — submission #{{ from_id }} → #{{ to_id }}</h1>
+<div class="card">
+  {% if error %}<p class="error">{{ error }}</p>{% else %}
+  {% if stat %}<pre>{{ stat }}</pre>{% endif %}
+  {% if truncated %}<p class="error">diff truncated at 200 KB</p>{% endif %}
+  <pre>{{ patch }}</pre>
+  {% endif %}
+  <p><a href="{{ back or '/submissions' }}">← back</a></p>
+</div>
+{% endblock %}

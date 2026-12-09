@@ -1,5 +1,6 @@
 """Submission storage: zip layout rules, macOS wrapper-folder unwrap, safety."""
 import io
+import shutil
 import tempfile
 import unittest
 import zipfile
@@ -27,6 +28,7 @@ class TestSubmissions(unittest.TestCase):
         self.cfg = load_config(str(ROOT / "config.yaml"))
         self.cfg["paths"]["database"] = str(Path(self.tmp.name) / "t.db")
         self.cfg["paths"]["submissions_dir"] = str(Path(self.tmp.name) / "subs")
+        self.cfg["paths"]["repos_dir"] = str(Path(self.tmp.name) / "repos")
         self.cfg["paths"]["scratch_dir"] = str(Path(self.tmp.name) / "scratch")
         self.cfg["submission"]["smoke_test"] = False  # layout tests don't run code
         self.db = DB(self.cfg["paths"]["database"])
@@ -112,6 +114,7 @@ class TestSmokeTest(unittest.TestCase):
         self.cfg = load_config(str(ROOT / "config.yaml"))
         self.cfg["paths"]["database"] = str(Path(self.tmp.name) / "t.db")
         self.cfg["paths"]["submissions_dir"] = str(Path(self.tmp.name) / "subs")
+        self.cfg["paths"]["repos_dir"] = str(Path(self.tmp.name) / "repos")
         self.cfg["paths"]["scratch_dir"] = str(Path(self.tmp.name) / "scratch")
         self.cfg["submission"]["smoke_test"] = True
         self.cfg["submission"]["smoke_test_time_limit_seconds"] = 3.0
@@ -123,6 +126,18 @@ class TestSmokeTest(unittest.TestCase):
         data = make_zip({"run.sh": DRAW_RUN_SH})
         sub = store_submission(self.cfg, self.db, self.sid, "ok.zip", data)
         self.assertTrue(sub)
+
+    @unittest.skipUnless(shutil.which("git"), "git not installed")
+    def test_git_commit_recorded(self):
+        data = make_zip({"run.sh": DRAW_RUN_SH})
+        sub = store_submission(self.cfg, self.db, self.sid, "ok.zip", data,
+                               source="cli", note="my note")
+        row = self.db.submission_by_id(sub)
+        self.assertIsNotNone(row["git_commit"])
+        self.assertEqual(row["source"], "cli")
+        self.assertEqual(row["note"], "my note")
+        from rummikub import gitstore
+        self.assertEqual(len(gitstore.history(self.cfg, "alice")), 1)
 
     def test_good_py_autowrap_accepted(self):
         code = b'import sys, json\nprint(json.dumps({"draw": True}))\n'
