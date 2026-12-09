@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are cut by moving `[Unreleased]` into a new dated version section and
   tagging `vX.Y.Z` (rebase + `--ff-only`, linear history).
 
+### Changed
+
+- Forfeit semantics made exactly equivalent to a draw when
+  `invalid_move_penalty_tiles: 1` (the default): the stock-exhaustion check
+  now happens per penalty tile, matching `draw()`. A timeout/invalid/error
+  turn costs precisely one drawn tile — the penalty is *not* added on top of
+  a normal draw (it never was; the forfeit replaces the draw). `config.yaml`
+  and the student docs now state this explicitly.
+
 ## [0.9.1] - 2026-12-07
 
 ### Added

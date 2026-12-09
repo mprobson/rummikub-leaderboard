@@ -225,6 +225,32 @@ class TestForfeitAndEndings(unittest.TestCase):
         self.assertTrue(g.over)
         self.assertEqual(g.winner, "b")  # lowest hand total
 
+    def test_forfeit_with_penalty_1_is_exactly_a_draw(self):
+        for seed in (1, 2, 3):
+            g1 = Game(["a", "b"], GameConfig(seed=seed))
+            g2 = Game(["a", "b"], GameConfig(seed=seed))
+            g1.draw("a")
+            g2.forfeit("a", 1)
+            self.assertEqual(g1.hands["a"], g2.hands["a"])
+            self.assertEqual(g1.stock, g2.stock)
+            self.assertEqual(g1.current_player, g2.current_player)
+            self.assertEqual(g1.over, g2.over)
+        # stock edge: one tile left — both must leave the game running
+        g1 = Game(["a", "b"], GameConfig(seed=1)); g1.stock = ["5R"]
+        g2 = Game(["a", "b"], GameConfig(seed=1)); g2.stock = ["5R"]
+        g1.draw("a")
+        g2.forfeit("a", 1)
+        self.assertEqual((g1.over, g1.winner), (g2.over, g2.winner))
+        self.assertFalse(g1.over)
+        # empty stock: both end the game the same way
+        g1 = Game(["a", "b"], GameConfig(seed=1)); g1.stock = []
+        g2 = Game(["a", "b"], GameConfig(seed=1)); g2.stock = []
+        g1.draw("a")
+        g2.forfeit("a", 1)
+        self.assertEqual((g1.over, g1.winner, g1.end_reason),
+                         (g2.over, g2.winner, g2.end_reason))
+        self.assertTrue(g1.over)
+
     def test_end_by_lowest_hand(self):
         g = Game(["a", "b"], GameConfig(seed=1))
         g.hands["a"] = ["2R"]

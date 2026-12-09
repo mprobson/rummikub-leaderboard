@@ -81,7 +81,8 @@ scoring works (winner-takes-pot, penalties).
 - Tiles are conserved; you may rearrange existing sets.
 - Each turn you get a wall-clock time limit (currently **1.0 s**) and a core cap
   (currently **8 cores**, hard on the server). Timeout / crash / illegal move /
-  malformed output ⇒ turn forfeited + penalty draw (currently 1 tile).
+  malformed output ⇒ turn forfeited; with the default penalty of 1 tile this is
+  **treated exactly as a draw** (see `RULES.md`).
 - In persistent mode (`runner.mode: "persistent"`) your process is frozen
   between your turns; flush after every message.
 

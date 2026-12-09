@@ -122,8 +122,8 @@ For a fuller explanation of melding and scoring with worked examples, see
 - **Core limit**: `limits.max_cores` (currently 8) caps how many CPU cores your
   program may use (enforced hard on the Linux server).
 - **Illegal move / crash / malformed output**: the turn is forfeited and you draw
-  penalty tiles (currently 1). Every turn outcome is logged and viewable on the
-  game replay page.
+  penalty tiles (currently 1 — i.e. the forfeit is treated exactly like a normal
+  draw). Every turn outcome is logged and viewable on the game replay page.
 
 ## Optional: persistent mode (`runner.mode: "persistent"`)
 

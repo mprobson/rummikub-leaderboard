@@ -207,19 +207,19 @@ class Game:
         return tile
 
     def forfeit(self, player_id: str, penalty_tiles: int = 0):
-        """Turn forfeited (timeout / error / illegal move): draw penalty tiles
-        from the stock and pass the turn. If the stock runs out, the game ends
-        with the lowest hand total winning."""
+        """Turn forfeited (timeout / error / illegal move): draw up to
+        `penalty_tiles` tiles from the stock and pass the turn. With the
+        default penalty of 1 this is exactly a normal draw; 0 is a pure pass.
+        If the stock is empty when a tile is needed, the game ends with the
+        lowest hand total winning (same rule as a draw)."""
         self._check_turn(player_id)
         for _ in range(penalty_tiles):
             if not self.stock:
-                break
+                self.end_by_lowest_hand("stock exhausted; lowest hand total wins")
+                return
             self.hands[player_id].append(self.stock.pop())
         self.hands[player_id].sort(key=sort_key)
-        if penalty_tiles and not self.stock:
-            self.end_by_lowest_hand("stock exhausted; lowest hand total wins")
-        else:
-            self._advance()
+        self._advance()
 
     def end_by_lowest_hand(self, reason: str = "turn limit reached; lowest hand total wins"):
         lowest = min(self.players, key=lambda p: hand_total(self.hands[p]))

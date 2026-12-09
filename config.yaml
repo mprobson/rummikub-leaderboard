@@ -40,7 +40,8 @@ tournament:
   shuffle_seating: true          # shuffle within-table seating + starting player
                                  # each game (seeded); who meets whom is unaffected
   scoring: "winner_takes_pot"
-  invalid_move_penalty_tiles: 1
+  invalid_move_penalty_tiles: 1   # tiles drawn on a forfeited turn (timeout/invalid/
+                                  # error): 1 = exactly a normal draw, 0 = pure pass
   initial_meld_minimum: 30
   max_turns: 2000               # safety cap; lowest hand total wins if reached
 

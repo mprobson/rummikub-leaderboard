@@ -94,8 +94,9 @@ winner (lowest hand) still takes the pot, so the game's scores sum to
 
 **Penalties hurt twice**: a timeout, crash, or illegal move forfeits the turn
 and you draw `invalid_move_penalty_tiles` (currently **1**) penalty tiles from
-the stock. Those tiles add to your hand total at the end *and* feed the
-winner's pot.
+the stock — with the default of 1, a forfeit is treated **exactly like a normal
+draw**. Those tiles add to your hand total at the end *and* feed the winner's
+pot. (Set the penalty to 0 for a pure pass, or higher for a harsher forfeit.)
 
 **Standings** on the leaderboard are the sum of your scores over all official
 round games. Practice games (the button on the submissions page) are recorded
