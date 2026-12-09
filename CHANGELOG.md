@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **draw** instead of an OK pass, matching `PROTOCOL.md`/`RULES.md`. This also
   closes the only unbounded-game loophole, so `tournament.max_turns` remains
   purely a safety cap.
+- `PLANNING.md` §14: proposal for submission history via per-student git repos
+  (phase 1: mirror uploads + history/diff UI; phase 2: `git push` to `main`
+  over HTTPS with existing tokens; phase 3: SSH keys). Proposed, not yet
+  implemented.
 
 ## [0.9.1] - 2026-12-07
 

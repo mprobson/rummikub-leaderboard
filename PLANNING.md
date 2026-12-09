@@ -319,6 +319,11 @@ rummikub-leaderboard/
    randomizes the starting player too. The round-robin schedule (who meets
    whom) stays deterministic; set top-level `seed:` to an int for full
    reproducibility. Resolved.
+8. **Submission history / git push:** proposed in §14 — per-student bare git
+   repos as the history of record, web/CLI uploads mirrored in as commits
+   (phase 1), `git push` to `main` over HTTPS with the existing name+token
+   via nginx `auth_request` + git-http-backend and a validating pre-receive
+   hook (phase 2); SSH keys deferred to phase 3. Proposed, not yet implemented.
 
 Tunables you plan to tweak later: `time_limit_seconds` (start 1.0), `max_cores`
 (start 8), and the games-per-round / rounds counts.
@@ -357,3 +362,103 @@ When making any change:
    config default changes go under `Changed` and must be reflected in
    `config.yaml` comments and the student docs (`STUDENTS.md`/`PROTOCOL.md`)
    in the same commit.
+
+## 14. Proposal: submission history via per-student git repos (phases 1 + 2)
+
+**Status: PROPOSED — not implemented. Phase 3 (SSH keys) deferred until the
+HTTPS-token push path is verified.**
+
+### Goal
+
+Track each student's submission progress over time in a real, inspectable git
+repo, viewable from the admin interface, and let students submit via
+`git push` in addition to the web upload.
+
+### Design
+
+**Storage.** One bare repo per student at `paths.repos_dir/<name>.git`
+(new config key, default `repos/`, gitignored). The bare repo *is* the
+history of record; the existing `submissions/<student_id>/<sub_id>/`
+extracted trees and the SQLite `submissions` table remain the source of truth
+for the *active* submission. New `submissions` columns (with migration, as
+for `is_practice`): `git_commit TEXT`, `source TEXT` (`web` | `cli` | `push`),
+`note TEXT`.
+
+**Phase 1 — mirror + history/diff UI (no new auth, no new network surface):**
+
+- On every accepted submission (web/CLI), after the existing
+  validate + smoke-test pipeline in `store_submission`, commit the extracted
+  tree into the student's bare repo using plumbing (`git hash-object` /
+  `write-tree` / `commit-tree` / `update-ref refs/heads/main`) from a temp
+  index — no working clone needed. Commit message: `submission #N (<source>,
+  <filename>)` plus an optional student-supplied note (new optional field on
+  the submit form / CLI flag). A per-repo lock serializes concurrent uploads.
+- New module `rummikub/gitstore.py`: `commit_submission()`, `history()`,
+  `diff()` — thin, read-only `git --git-dir=... log/diff` wrappers.
+- Web UI: students see their own history on `/submissions` (list of versions:
+  id, time, source, note, active flag) and a diff view between any two versions
+  (unified diff of text files with per-file size caps; binary/large files
+  listed but not diffed — `vendor/nlohmann/json.hpp` is 2 MB). Admin gets the
+  same per student on the admin page. Privacy: students can only ever see
+  their own repo — enforced by existing session auth.
+- CLI: `cli history <name>`, `cli diff <name> <idA> <idB>` for the instructor.
+
+**Phase 2 — `git push` intake over HTTPS using existing tokens:**
+
+- nginx serves git smart-HTTP via `git-http-backend` (fcgiwrap) for
+  `/git/<name>.git`, with `auth_request` to a new FastAPI endpoint
+  `GET /git-auth` that validates `Authorization: Basic base64(name:token)`
+  against the students table (`db.authenticate`) and requires
+  `repo == student name` (alice's token only opens `alice.git`). No new
+  credentials; students push with their existing name+token:
+  `git remote add course https://<host>/git/<name>.git && git push course main`.
+- **Push semantics (decided): only `refs/heads/main` activates.** A
+  `pre-receive` hook validates the push and *rejects it on failure* (the
+  student sees the reason in their git client): ref is main, size caps, then
+  the pushed tree (via `git archive` to a temp dir) must contain `run.sh` at
+  its root — same single-top-level-folder unwrap rule as zip uploads — and
+  passes the same sandboxed smoke test. On accept, a `post-receive` hook
+  extracts the tree to `submissions/<student_id>/<new_id>/` and inserts the
+  `submissions` row (`source='push'`, `git_commit=<sha>`, `note=<commit
+  message>`), marking it active. Other branches may be pushed for
+  experiments but never activate.
+- Hook safety: hooks run as the service user but only ever execute student
+  code through the existing sandboxed smoke test (cgroup + killpg + caps);
+  all other hook work is git plumbing + DB writes (SQLite file locking makes
+  cross-process writes safe at class scale).
+
+**Safety policies (in place from day one, even though the class is small):**
+per-repo `receive.maxInputSize` and `http.postBuffer` caps (reject huge
+pushes), per-student submission count cap, per-file size/type caps in
+validation, smoke test always sandboxed, auth maps token→own repo only,
+repos dir owned by the service user, all history read-only over HTTP.
+
+### Trade-offs considered
+
+- **A. DB-only history + difflib viewer**: lowest complexity but no push and no
+  real git tooling for the instructor — rejected as the end state, though its
+  diff viewer is reused for the UI.
+- **B. push-only**: skips phase 1, but web upload is the lower-friction channel
+  for students who don't want git; keeping both means one validation pipeline
+  with two front doors.
+- **D. self-hosted Gitea/GitLab + webhook**: full PR/review UX, but a second
+  service to run, secure, and bridge to our auth — overkill for a tournament.
+- **SSH keys (phase 3)**: standard for git, but key distribution is busywork;
+  defer until HTTPS-token push is verified, then add forced-command
+  `git-receive-pack '<name>.git'` entries in `authorized_keys`.
+
+### Implementation order
+
+1. `gitstore.py` + DB migration + `store_submission` hook-in (phase 1 core).
+2. Web history/diff pages + submit-form note field + CLI `history`/`diff`.
+3. nginx/git-http-backend config + `/git-auth` + pre/post-receive hooks
+   (phase 2), smoke-tested with a fixture repo.
+4. `deploy/` updates, `STUDENTS.md` push instructions, tests (unit for
+   gitstore; end-to-end push via `git` CLI against a local `git-http-backend`
+   or a test double), CHANGELOG entries per §13.
+
+### Open questions
+
+- Note field on web upload: free text, capped at ~200 chars.
+- Diff view: side-by-side vs unified — start unified (simpler, no JS).
+- Keep every version forever (class scale: yes).
