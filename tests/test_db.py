@@ -12,6 +12,9 @@ class TestDB(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.db = DB(str(Path(self.tmp.name) / "t.db"))
         self.addCleanup(self.db.close)
+        # game players used below must be registered students (bots are not)
+        self.db.add_student("a", "ta")
+        self.db.add_student("b", "tb")
 
     def test_student_auth(self):
         sid = self.db.add_student("alice", "secret-token", email="a@x.edu")
@@ -67,6 +70,13 @@ class TestDB(unittest.TestCase):
         self.db.create_game("practice-a-y", 0, 0, ["a", "bot-0"], "{}", is_practice=True)
         running = self.db.unfinished_practice_games()
         self.assertEqual([g["id"] for g in running], ["practice-a-y"])
+
+    def test_bots_excluded_from_standings(self):
+        self.db.create_game("g1", 1, 0, ["a", "bot-0"], "{}")
+        self.db.finish_game("g1", "bot-0", "emptied hand")
+        self.db.add_scores("g1", 1, {"a": -30, "bot-0": 30})
+        standings = {r["student_id"]: r["total"] for r in self.db.standings()}
+        self.assertEqual(standings, {"a": -30})  # bot-0 has a score row but is not a student
 
     def test_migrates_is_practice_column(self):
         path = str(Path(self.tmp.name) / "old.db")

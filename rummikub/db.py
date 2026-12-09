@@ -204,13 +204,15 @@ class DB:
             self.conn.commit()
 
     def standings(self):
-        """Leaderboard standings; practice games never count."""
+        """Leaderboard standings for real students only: practice games never
+        count, and bots that fill empty seats are not students."""
         with self._lock:
             return self.conn.execute(
                 """SELECT s.student_id, SUM(s.points) AS total, COUNT(*) AS games,
                           SUM(CASE WHEN s.points>0 THEN s.points ELSE 0 END) AS won_points
-                   FROM scores s JOIN games g ON g.id = s.game_id
-                   WHERE g.is_practice = 0
+                   FROM scores s
+                   JOIN games g ON g.id = s.game_id AND g.is_practice = 0
+                   JOIN students st ON st.name = s.student_id
                    GROUP BY s.student_id ORDER BY total DESC, s.student_id"""
             ).fetchall()
 

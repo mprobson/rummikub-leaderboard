@@ -60,6 +60,8 @@ class TestTournament(unittest.TestCase):
 
     def test_full_game_two_bots_zero_sum_and_logged(self):
         t, db = self.make_tournament()
+        db.add_student("a", "ta")
+        db.add_student("b", "tb")
         sources = {
             "a": ("bot", random_legal_bot(random.Random(1))),
             "b": ("bot", greedy_bot(random.Random(2))),

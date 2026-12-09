@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every mirrored commit got an **empty tree** (web diffs rendered blank).
   Repo/index paths are now absolute; regression test covers a relative
   `repos_dir`.
+- Leaderboard standings now exclude bots (they fill empty seats and get score
+  rows, but are not students) — `standings()` joins the students table.
 
 ## [0.9.1] - 2026-12-07
 
