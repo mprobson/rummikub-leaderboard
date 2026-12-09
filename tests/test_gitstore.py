@@ -79,6 +79,24 @@ class TestGitstore(unittest.TestCase):
     def test_missing_repo_history_empty(self):
         self.assertEqual(gitstore.history(self.cfg, "nobody"), [])
 
+    def test_relative_repos_dir_still_stages_files(self):
+        # regression: with a relative repos_dir and git add run from the
+        # staging cwd, the index path must stay absolute or trees come out empty
+        import os
+        cwd = os.getcwd()
+        os.chdir(self.tmp.name)
+        try:
+            cfg = load_config(str(ROOT / "config.yaml"))
+            cfg["paths"]["repos_dir"] = "repos"  # relative, like the real config
+            sha = gitstore.commit_tree(cfg, "alice", self._tree("v1", {"run.sh": "x\n"}), "m")
+            self.assertTrue(sha)
+            import subprocess
+            out = subprocess.run(["git", "--git-dir", "repos/alice.git", "ls-tree", "-r", "--name-only", "main"],
+                                 capture_output=True, text=True)
+            self.assertIn("run.sh", out.stdout)
+        finally:
+            os.chdir(cwd)
+
 
 if __name__ == "__main__":
     unittest.main()

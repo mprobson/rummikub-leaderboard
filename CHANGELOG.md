@@ -41,6 +41,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `history <name>`, `diff <name> <idA> <idB>`, `submit --note`. Git history is
   best-effort — a missing `git` binary never blocks a valid submission.
 
+### Fixed
+
+- `gitstore`: with the default *relative* `repos_dir`, `git add` ran from the
+  staging cwd so the relative `GIT_INDEX_FILE` resolved to the wrong path and
+  every mirrored commit got an **empty tree** (web diffs rendered blank).
+  Repo/index paths are now absolute; regression test covers a relative
+  `repos_dir`.
+
 ## [0.9.1] - 2026-12-07
 
 ### Added

@@ -33,7 +33,9 @@ def repos_dir(cfg: dict) -> str:
 def repo_path(cfg: dict, student_name: str) -> str:
     if not _NAME_RE.match(student_name or ""):
         raise ValueError(f"invalid student name for repo: {student_name!r}")
-    return os.path.join(repos_dir(cfg), f"{student_name}.git")
+    # absolute: callers run git with different cwds, and GIT_INDEX_FILE must
+    # not resolve relative to a staging dir
+    return os.path.abspath(os.path.join(repos_dir(cfg), f"{student_name}.git"))
 
 
 def _run(args, *, env=None, cwd=None) -> subprocess.CompletedProcess:
