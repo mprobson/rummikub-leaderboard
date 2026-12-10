@@ -373,6 +373,11 @@ When making any change:
    config default changes go under `Changed` and must be reflected in
    `config.yaml` comments and the student docs (`STUDENTS.md`/`PROTOCOL.md`)
    in the same commit.
+5. If the change touches `rummikub/` or `examples/python`, also run
+   `uv run python tools/sync_devkit.py` in the same commit to refresh the
+   vendored copies in `devkit/` (the student-facing folder must stay
+   self-contained for plain `python3 devkit.py`; enforced by
+   `tests/test_devkit_sync.py`).
 
 ## 14. Proposal: submission history via per-student git repos (phases 1 + 2)
 

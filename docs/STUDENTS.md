@@ -36,10 +36,10 @@ It runs your `run.sh` against the same engine, rules, and 1-second-per-turn
 limit the server uses:
 
 ```bash
-uv sync                                  # install the engine + kit
-uv run rummikub-dev selftest myplayer -n 20   # random valid board states
-uv run rummikub-dev play myplayer -g 10       # full games vs mixed bots
-uv run rummikub-dev turn myplayer < some-turn.json     # one turn, one verdict
+# no install needed — plain python3, the engine is vendored in the folder:
+python3 devkit.py selftest myplayer -n 20   # random valid board states
+python3 devkit.py play myplayer -g 10       # full games vs mixed bots
+python3 devkit.py turn myplayer < some-turn.json     # one turn, one verdict
 ```
 
 If you omit `--seed`, a random seed is chosen and printed (`seed=... (re-run

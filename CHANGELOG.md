@@ -27,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   printed in the header and summary (`seed=... (re-run with --seed ... to
   reproduce)`) so students can replay any run exactly; an explicit `--seed`
   is still used verbatim.
+- Dev kit is now **zero-install**: the engine is vendored into
+  `devkit/rummikub/` (refreshed by `tools/sync_devkit.py`, enforced by
+  `tests/test_devkit_sync.py`) so students run plain
+  `python3 devkit.py selftest myplayer -n 20` with no uv/pip and no
+  third-party packages. `config.py` imports PyYAML lazily (only when a
+  `config.yaml` actually exists), making the vendored engine pure-stdlib;
+  `devkit/pyproject.toml` no longer depends on the main repo's git URL.
 - Documented the release & changelog process in `PLANNING.md` (§13): every
   change updates `[Unreleased]` in this file on its feature branch; releases
   are cut by moving `[Unreleased]` into a new dated version section and

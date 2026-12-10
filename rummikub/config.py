@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import os
 
-import yaml
-
 DEFAULTS = {
     "limits": {
         "time_limit_seconds": 1.0,
@@ -48,6 +46,13 @@ def load_config(path: str = "config.yaml") -> dict:
     import copy
     file_cfg = {}
     if path and os.path.exists(path):
+        # imported lazily so the student dev kit (plain python3, no deps)
+        # works with no config.yaml and no PyYAML installed
+        try:
+            import yaml
+        except ModuleNotFoundError as e:
+            raise RuntimeError(
+                f"{path} exists but PyYAML is not installed (pip install pyyaml)") from e
         with open(path) as f:
             file_cfg = yaml.safe_load(f) or {}
     cfg = _merge(copy.deepcopy(DEFAULTS), file_cfg)

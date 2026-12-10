@@ -1,0 +1,254 @@
+"""SQLite storage: students, submissions, games, turns, scores."""
+from __future__ import annotations
+
+import hashlib
+import os
+import sqlite3
+import threading
+import time
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS students(
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  email TEXT,
+  token_hash TEXT NOT NULL,
+  created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS submissions(
+  id INTEGER PRIMARY KEY,
+  student_id INTEGER NOT NULL REFERENCES students(id),
+  filename TEXT NOT NULL,
+  code BLOB,
+  created_at REAL NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  git_commit TEXT,
+  source TEXT NOT NULL DEFAULT 'web',
+  note TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS games(
+  id TEXT PRIMARY KEY,
+  round INTEGER NOT NULL,
+  table_no INTEGER NOT NULL,
+  players TEXT NOT NULL,
+  started_at REAL NOT NULL,
+  finished_at REAL,
+  winner TEXT,
+  end_reason TEXT,
+  config_snapshot TEXT,
+  is_practice INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS turns(
+  id INTEGER PRIMARY KEY,
+  game_id TEXT NOT NULL REFERENCES games(id),
+  turn_no INTEGER NOT NULL,
+  player_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  reason TEXT,
+  input_json TEXT,
+  output_json TEXT,
+  elapsed_ms REAL
+);
+CREATE TABLE IF NOT EXISTS scores(
+  student_id TEXT NOT NULL,
+  round INTEGER NOT NULL,
+  game_id TEXT NOT NULL,
+  points INTEGER NOT NULL,
+  PRIMARY KEY(student_id, game_id)
+);
+CREATE INDEX IF NOT EXISTS idx_turns_game ON turns(game_id);
+CREATE INDEX IF NOT EXISTS idx_scores_student ON scores(student_id);
+"""
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class DB:
+    def __init__(self, path: str):
+        dirpath = os.path.dirname(path)
+        if dirpath:
+            os.makedirs(dirpath, exist_ok=True)
+        self.conn = sqlite3.connect(path, check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.executescript(SCHEMA)
+        # migrate older databases that predate the is_practice column
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(games)")}
+        if "is_practice" not in cols:
+            self.conn.execute("ALTER TABLE games ADD COLUMN is_practice INTEGER NOT NULL DEFAULT 0")
+            self.conn.commit()
+        # migrate older databases that predate the git-history columns
+        sub_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(submissions)")}
+        for col, decl in (("git_commit", "TEXT"), ("source", "TEXT NOT NULL DEFAULT 'web'"),
+                          ("note", "TEXT NOT NULL DEFAULT ''")):
+            if col not in sub_cols:
+                self.conn.execute(f"ALTER TABLE submissions ADD COLUMN {col} {decl}")
+        self.conn.commit()
+        self._lock = threading.Lock()
+
+    def close(self):
+        with self._lock:
+            self.conn.close()
+
+    # --- students / auth -------------------------------------------------
+    def add_student(self, name: str, token: str, email: str | None = None) -> int:
+        with self._lock:
+            cur = self.conn.execute(
+                "INSERT INTO students(name, email, token_hash, created_at) VALUES (?,?,?,?)",
+                (name, email, hash_token(token), time.time()),
+            )
+            self.conn.commit()
+            return cur.lastrowid
+
+    def authenticate(self, name: str, token: str):
+        with self._lock:
+            return self.conn.execute(
+                "SELECT * FROM students WHERE name=? AND token_hash=?",
+                (name, hash_token(token)),
+            ).fetchone()
+
+    def list_students(self):
+        with self._lock:
+            return self.conn.execute(
+                """SELECT s.id, s.name, s.email,
+                          (SELECT filename FROM submissions sub
+                            WHERE sub.student_id=s.id AND sub.is_active=1) AS active_submission
+                   FROM students s ORDER BY s.id"""
+            ).fetchall()
+
+    # --- submissions ------------------------------------------------------
+    def add_submission(self, student_id: int, filename: str, code: bytes, *,
+                       source: str = "web", note: str = "", git_commit: str | None = None) -> int:
+        with self._lock:
+            self.conn.execute(
+                "UPDATE submissions SET is_active=0 WHERE student_id=?", (student_id,)
+            )
+            cur = self.conn.execute(
+                "INSERT INTO submissions(student_id, filename, code, created_at, is_active,"
+                " git_commit, source, note) VALUES (?,?,?,?,1,?,?,?)",
+                (student_id, filename, code, time.time(), git_commit, source, note[:200]),
+            )
+            self.conn.commit()
+            return cur.lastrowid
+
+    def student_name(self, student_id: int) -> str | None:
+        with self._lock:
+            row = self.conn.execute("SELECT name FROM students WHERE id=?", (student_id,)).fetchone()
+            return row["name"] if row else None
+
+    def list_submissions(self, student_id: int):
+        with self._lock:
+            return self.conn.execute(
+                "SELECT id, filename, created_at, is_active, git_commit, source, note"
+                " FROM submissions WHERE student_id=? ORDER BY id DESC", (student_id,)
+            ).fetchall()
+
+    def submission_by_id(self, sub_id: int):
+        with self._lock:
+            return self.conn.execute("SELECT * FROM submissions WHERE id=?", (sub_id,)).fetchone()
+
+    def active_submission(self, student_id: int):
+        with self._lock:
+            return self.conn.execute(
+                "SELECT * FROM submissions WHERE student_id=? AND is_active=1",
+                (student_id,),
+            ).fetchone()
+
+    def students_with_active_submissions(self):
+        with self._lock:
+            return self.conn.execute(
+                """SELECT s.name, s.id AS student_id, sub.id AS submission_id, sub.filename
+                   FROM students s JOIN submissions sub
+                     ON sub.student_id=s.id AND sub.is_active=1 ORDER BY s.name"""
+            ).fetchall()
+
+    # --- games / turns / scores -------------------------------------------
+    def create_game(self, game_id: str, round_no: int, table_no: int, players: list,
+                    config_snapshot: str, is_practice: bool = False):
+        with self._lock:
+            self.conn.execute(
+                "INSERT INTO games(id, round, table_no, players, started_at, config_snapshot, is_practice)"
+                " VALUES (?,?,?,?,?,?,?)",
+                (game_id, round_no, table_no, ",".join(players), time.time(), config_snapshot,
+                 int(is_practice)),
+            )
+            self.conn.commit()
+
+    def insert_turn(self, game_id: str, turn_no: int, player_id: str, status: str,
+                    reason: str | None, input_json: str | None, output_json: str | None,
+                    elapsed_ms: float | None):
+        with self._lock:
+            self.conn.execute(
+                "INSERT INTO turns(game_id, turn_no, player_id, status, reason, input_json, output_json, elapsed_ms)"
+                " VALUES (?,?,?,?,?,?,?,?)",
+                (game_id, turn_no, player_id, status, reason, input_json, output_json, elapsed_ms),
+            )
+            self.conn.commit()
+
+    def finish_game(self, game_id: str, winner: str | None, end_reason: str | None):
+        with self._lock:
+            self.conn.execute(
+                "UPDATE games SET finished_at=?, winner=?, end_reason=? WHERE id=?",
+                (time.time(), winner, end_reason, game_id),
+            )
+            self.conn.commit()
+
+    def add_scores(self, game_id: str, round_no: int, scores: dict):
+        with self._lock:
+            for student, points in scores.items():
+                self.conn.execute(
+                    "INSERT OR REPLACE INTO scores(student_id, round, game_id, points) VALUES (?,?,?,?)",
+                    (student, round_no, game_id, points),
+                )
+            self.conn.commit()
+
+    def standings(self):
+        """Leaderboard standings for real students only: practice games never
+        count, and bots that fill empty seats are not students."""
+        with self._lock:
+            return self.conn.execute(
+                """SELECT s.student_id, SUM(s.points) AS total, COUNT(*) AS games,
+                          SUM(CASE WHEN s.points>0 THEN s.points ELSE 0 END) AS won_points
+                   FROM scores s
+                   JOIN games g ON g.id = s.game_id AND g.is_practice = 0
+                   JOIN students st ON st.name = s.student_id
+                   GROUP BY s.student_id ORDER BY total DESC, s.student_id"""
+            ).fetchall()
+
+    def next_round_no(self) -> int:
+        with self._lock:
+            row = self.conn.execute("SELECT COALESCE(MAX(round), 0) + 1 AS n FROM games").fetchone()
+            return row["n"]
+
+    def games(self, student_id: str | None = None):
+        with self._lock:
+            if student_id:
+                return self.conn.execute(
+                    "SELECT * FROM games WHERE players LIKE ? ORDER BY started_at",
+                    (f"%{student_id}%",),
+                ).fetchall()
+            return self.conn.execute("SELECT * FROM games ORDER BY started_at").fetchall()
+
+    def unfinished_practice_games(self):
+        with self._lock:
+            return self.conn.execute(
+                "SELECT * FROM games WHERE is_practice=1 AND finished_at IS NULL"
+                " ORDER BY started_at"
+            ).fetchall()
+
+    def get_game(self, game_id: str):
+        with self._lock:
+            return self.conn.execute("SELECT * FROM games WHERE id=?", (game_id,)).fetchone()
+
+    def turns(self, game_id: str):
+        with self._lock:
+            return self.conn.execute(
+                "SELECT * FROM turns WHERE game_id=? ORDER BY turn_no", (game_id,)
+            ).fetchall()
+
+    def scores_for_game(self, game_id: str):
+        with self._lock:
+            return self.conn.execute(
+                "SELECT student_id, points FROM scores WHERE game_id=?", (game_id,)
+            ).fetchall()

@@ -1,14 +1,11 @@
 [project]
 name = "rummikub-devkit"
 version = "0.1.0"
-description = "Local dev kit for the Rummikub course tournament: test your player without submitting"
+description = "Local dev kit for the Rummikub course tournament — plain python3, no install needed"
 requires-python = ">=3.11"
-dependencies = [
-    # The game engine, installed straight from the course repo.
-    # TODO(instructor): replace with the real course repo URL, e.g.
-    # "rummikub-leaderboard @ git+https://github.com/<org>/rummikub-leaderboard.git"
-    "rummikub-leaderboard @ git+https://github.com/YOUR-ORG/rummikub-leaderboard.git",
-]
+# no dependencies: the engine (rummikub/) is vendored in this folder and pure
+# stdlib; PyYAML is only needed if you drop a config.yaml next to devkit.py
+dependencies = []
 
 [project.scripts]
 rummikub-dev = "rummikub.devkit:main"
@@ -18,4 +15,5 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
+packages = ["rummikub"]
 py-modules = ["devkit"]

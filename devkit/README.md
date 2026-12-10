@@ -1,16 +1,21 @@
 # Rummikub dev kit
 
-Test your player **locally** — no server, no submission, no waiting for the
-leaderboard. The dev kit runs your `run.sh` against the exact same game
+Test your player **locally**.
+The dev kit runs your `run.sh` against the exact same game
 engine, rules, and 1-second-per-turn limit the server uses.
 
-## Setup
+## Run it — no install needed
+
+The engine is vendored in `rummikub/` and needs only the Python >= 3.11
+standard library. From this folder:
 
 ```bash
-uv sync          # installs the engine + this kit into .venv
+python3 devkit.py selftest myplayer -n 20     # works as-is
 ```
 
-(Any Python >= 3.11 environment works; `uv` is just the easiest.)
+(From anywhere: `python3 /path/to/devkit/devkit.py ...`. If you prefer `uv`,
+`uv sync && uv run rummikub-dev ...` installs a `rummikub-dev` command —
+same thing; plain `python3 devkit.py` is all you need.)
 
 Your player lives in `myplayer/` (a copy of the example Python player):
 `myplayer/run.sh` is what gets executed, once per turn, with one JSON turn
@@ -21,27 +26,27 @@ folder with your own language — just keep a `run.sh` at the top).
 
 All commands take the player directory as an optional last argument
 (default: `.`). If a `config.yaml` exists next to you it is used; otherwise
-the standard defaults apply (1.0 s per turn, `max_cores: 8`).
+the standard defaults apply (1.0 s per turn, `max_cores: 8`). Note: a
+`config.yaml` requires PyYAML (`pip install pyyaml`); without one, no
+third-party packages are needed at all.
 
 ```bash
 # 1. Run ONE turn: feed a turn doc on stdin, see the verdict
-uv run rummikub-dev turn myplayer < turn.json
+python3 devkit.py turn myplayer < turn.json
 
 # 2. Selftest: generate N random valid game states and play each one
-uv run rummikub-dev selftest myplayer -n 20
+python3 devkit.py selftest myplayer -n 20
 # exits 0 if every case was ok or a draw; prints per-case status/elapsed/reason
 
 # 3. Play full games locally against a mix of bot difficulties
 #    (random-legal and greedy are mixed randomly per game; no cap on -g)
-uv run rummikub-dev play myplayer -g 10 -v
+python3 devkit.py play myplayer -g 10 -v
 ```
 
 **Seeds:** if you omit `--seed`, a random (time-based) seed is chosen and
 printed in the header and summary, e.g. `seed=1737052800 (re-run with
 --seed 1737052800 to reproduce)`. Copy that number to replay the exact same
 states/games — handy when you find a failing case and want to debug it.
-
-Without installing, `python devkit.py ...` from this folder does the same.
 
 ## Notes
 
