@@ -37,10 +37,13 @@ limit the server uses:
 
 ```bash
 uv sync                                  # install the engine + kit
-uv run rummikub-dev selftest myplayer -n 20 --seed 0   # random valid board states
-uv run rummikub-dev play myplayer -g 10 --seed 0       # full games vs mixed bots
+uv run rummikub-dev selftest myplayer -n 20   # random valid board states
+uv run rummikub-dev play myplayer -g 10       # full games vs mixed bots
 uv run rummikub-dev turn myplayer < some-turn.json     # one turn, one verdict
 ```
+
+If you omit `--seed`, a random seed is chosen and printed (`seed=... (re-run
+with --seed ... to reproduce)`) so you can replay the exact same states.
 
 `selftest` exits non-zero if any case is invalid, times out, or errors, so it
 works as a quick CI check too. See `devkit/README.md` for details (the core

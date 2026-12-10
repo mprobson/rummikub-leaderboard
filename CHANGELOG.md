@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only the `rummikub` package). `load_config()` tolerates a missing
   config.yaml (defaults) so the dev kit needs no config. Documented in
   `docs/STUDENTS.md` §2; tests in `tests/test_devkit.py`.
+- Dev kit `--seed` now defaults to a random time-based seed when omitted,
+  printed in the header and summary (`seed=... (re-run with --seed ... to
+  reproduce)`) so students can replay any run exactly; an explicit `--seed`
+  is still used verbatim.
 - Documented the release & changelog process in `PLANNING.md` (§13): every
   change updates `[Unreleased]` in this file on its feature branch; releases
   are cut by moving `[Unreleased]` into a new dated version section and

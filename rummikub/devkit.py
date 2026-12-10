@@ -22,6 +22,7 @@ import os
 import random
 import sys
 import tempfile
+import time
 
 from .bots import make_bot, random_legal_bot
 from .config import load_config
@@ -33,6 +34,14 @@ from .sandbox import Limits
 from .tournament import Tournament
 
 BOT_DIFFICULTIES = ["random-legal", "greedy"]
+
+
+def _resolve_seed(seed: int | None) -> int:
+    """An explicit --seed is used as-is (reproducible); omitting it picks a
+    time-based seed, which is printed so the run can be replayed."""
+    if seed is not None:
+        return seed
+    return time.time_ns() % (2**31)
 
 
 def _rules_from_cfg(cfg: dict) -> dict:
@@ -128,8 +137,10 @@ def cmd_selftest(args) -> int:
     cfg = load_config(args.config)
     rules = _rules_from_cfg(cfg)
     limits = Limits.from_config(cfg)
-    games = generate_probe_games(args.cases, args.seed, rules, limits.as_dict())
-    print(f"selftest: {len(games)} generated states (seed={args.seed}), "
+    seed = _resolve_seed(args.seed)
+    games = generate_probe_games(args.cases, seed, rules, limits.as_dict())
+    print(f"selftest: {len(games)} generated states, seed={seed} "
+          f"(re-run with --seed {seed} to reproduce), "
           f"time limit {limits.time_limit_seconds}s/turn, player={args.player}")
     scratch_root = tempfile.mkdtemp(prefix="rummikub-devkit-")
     runner = SubmissionRunner("you", args.player, mode="per-turn", limits=limits,
@@ -137,7 +148,7 @@ def cmd_selftest(args) -> int:
                               entrypoint=_entrypoint_from_cfg(cfg))
     # one shared scratch across all probes: a compiled player pays its build
     # once (warm-up), not once per probe
-    runner.begin_game(game_id="selftest", players=["you", "bot"], seed=args.seed)
+    runner.begin_game(game_id="selftest", players=["you", "bot"], seed=seed)
     counts = {STATUS_OK: 0, STATUS_DRAW: 0, STATUS_INVALID: 0,
               STATUS_TIMEOUT: 0, STATUS_ERROR: 0}
     try:
@@ -147,7 +158,8 @@ def cmd_selftest(args) -> int:
             _print_outcome(f"case {i + 1:>3}/{len(games)}", out)
     finally:
         runner.end_game(game_id="selftest", winner=None, scores={})
-    print("summary: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+    print("summary: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items()))
+          + f"  (seed={seed}, replay with --seed {seed})")
     bad = counts[STATUS_INVALID] + counts[STATUS_TIMEOUT] + counts[STATUS_ERROR]
     if bad:
         print(f"FAIL: {bad} of {len(games)} cases invalid/timeout/error")
@@ -166,9 +178,11 @@ def cmd_play(args) -> int:
     db = DB(cfg["paths"]["database"])
     tournament = Tournament(cfg, db)
     table_size = int(cfg["tournament"].get("table_size", 4))
-    rng = random.Random(args.seed)
+    seed = _resolve_seed(args.seed)
+    rng = random.Random(seed)
     print(f"play: {args.games} local game(s) vs {table_size - 1} bots "
-          f"(mixed difficulties, seed={args.seed}), player={args.player}, "
+          f"(mixed difficulties), seed={seed} (re-run with --seed {seed} to reproduce), "
+          f"player={args.player}, "
           f"time limit {tournament.limits.time_limit_seconds}s/turn")
     results = []
     for i in range(args.games):
@@ -187,7 +201,8 @@ def cmd_play(args) -> int:
     wins = sum(1 for r in results if r.winner == "you")
     avg_turns = sum(r.turns_played for r in results) / max(1, len(results))
     print(f"summary: you won {wins}/{len(results)} "
-          f"({wins / max(1, len(results)):.0%}), avg turns {avg_turns:.0f}")
+          f"({wins / max(1, len(results)):.0%}), avg turns {avg_turns:.0f}  "
+          f"(seed={seed}, replay with --seed {seed})")
     return 0
 
 
@@ -212,14 +227,16 @@ def main(argv: list[str] | None = None) -> int:
     add_player(p_self)
     p_self.add_argument("-n", "--cases", type=int, default=20,
                         help="number of generated states (default: 20)")
-    p_self.add_argument("--seed", type=int, default=0, help="probe seed (default: 0)")
+    p_self.add_argument("--seed", type=int, default=None,
+                        help="probe seed; if omitted a random seed is chosen and printed")
     p_self.set_defaults(fn=cmd_selftest)
 
     p_play = sub.add_parser("play", help="play full games locally against mixed bots")
     add_player(p_play)
     p_play.add_argument("-g", "--games", type=int, default=1,
                         help="number of games; no cap (default: 1)")
-    p_play.add_argument("--seed", type=int, default=0, help="game seed (default: 0)")
+    p_play.add_argument("--seed", type=int, default=None,
+                        help="game seed; if omitted a random seed is chosen and printed")
     p_play.add_argument("-v", "--verbose", action="store_true",
                         help="print every turn of every game")
     p_play.set_defaults(fn=cmd_play)

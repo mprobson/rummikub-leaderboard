@@ -28,13 +28,18 @@ the standard defaults apply (1.0 s per turn, `max_cores: 8`).
 uv run rummikub-dev turn myplayer < turn.json
 
 # 2. Selftest: generate N random valid game states and play each one
-uv run rummikub-dev selftest myplayer -n 20 --seed 0
+uv run rummikub-dev selftest myplayer -n 20
 # exits 0 if every case was ok or a draw; prints per-case status/elapsed/reason
 
 # 3. Play full games locally against a mix of bot difficulties
 #    (random-legal and greedy are mixed randomly per game; no cap on -g)
-uv run rummikub-dev play myplayer -g 10 --seed 0 -v
+uv run rummikub-dev play myplayer -g 10 -v
 ```
+
+**Seeds:** if you omit `--seed`, a random (time-based) seed is chosen and
+printed in the header and summary, e.g. `seed=1737052800 (re-run with
+--seed 1737052800 to reproduce)`. Copy that number to replay the exact same
+states/games — handy when you find a failing case and want to debug it.
 
 Without installing, `python devkit.py ...` from this folder does the same.
 

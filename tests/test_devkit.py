@@ -1,6 +1,8 @@
+import contextlib
 import io
 import json
 import os
+import re
 import unittest
 from pathlib import Path
 
@@ -72,6 +74,25 @@ class PlayCommandTest(unittest.TestCase):
             cfg = write_cfg(Path(tmp), max_turns=30)  # keep the test fast
             rc = devkit.main(["--config", cfg, "play", EXAMPLE, "-g", "2", "--seed", "5"])
         self.assertEqual(rc, 0)
+
+
+class RandomSeedDefaultTest(unittest.TestCase):
+    def test_omitted_seed_is_generated_and_printed_for_replay(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = devkit.main(["selftest", EXAMPLE, "-n", "2"])
+        self.assertEqual(rc, 0)
+        out = buf.getvalue()
+        m = re.search(r"seed=(\d+)", out)
+        self.assertIsNotNone(m)
+        self.assertIn(f"--seed {m.group(1)}", out)
+
+    def test_explicit_seed_is_used_verbatim(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = devkit.main(["selftest", EXAMPLE, "-n", "2", "--seed", "123"])
+        self.assertEqual(rc, 0)
+        self.assertIn("seed=123", buf.getvalue())
 
 
 class MissingConfigTest(unittest.TestCase):
