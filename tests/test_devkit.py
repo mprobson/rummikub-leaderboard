@@ -95,6 +95,46 @@ class RandomSeedDefaultTest(unittest.TestCase):
         self.assertIn("seed=123", buf.getvalue())
 
 
+class HelpTest(unittest.TestCase):
+    def test_help_lists_subcommands_and_examples(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), self.assertRaises(SystemExit) as cm:
+            devkit.main(["--help"])
+        self.assertEqual(cm.exception.code, 0)
+        out = buf.getvalue()
+        for cmd in ("turn", "selftest", "play"):
+            self.assertIn(cmd, out)
+        self.assertIn("examples:", out)
+
+    def test_play_help_documents_player_seed_bots_verbose(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), self.assertRaises(SystemExit) as cm:
+            devkit.main(["play", "--help"])
+        self.assertEqual(cm.exception.code, 0)
+        out = buf.getvalue()
+        for needle in ("player", "--seed", "--bots", "-v", "--verbose"):
+            self.assertIn(needle, out)
+
+
+class BotsOptionTest(unittest.TestCase):
+    def test_explicit_bot_mix_is_cycled_to_fill_table(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = write_cfg(Path(tmp), max_turns=30)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = devkit.main(["--config", cfg, "play", EXAMPLE, "-g", "1",
+                                  "--seed", "3", "--bots", "greedy,random-legal"])
+        self.assertEqual(rc, 0)
+        self.assertIn("bots=['greedy', 'random-legal', 'greedy']", buf.getvalue())
+
+    def test_invalid_bot_name_rejected(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as cm:
+                devkit.main(["play", EXAMPLE, "--bots", "chess"])
+        self.assertEqual(cm.exception.code, 2)
+
+
 class MissingConfigTest(unittest.TestCase):
     def test_load_config_tolerates_missing_file(self):
         cfg = devkit.load_config("/nonexistent/config.yaml")

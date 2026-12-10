@@ -44,6 +44,9 @@ python3 devkit.py turn myplayer < some-turn.json     # one turn, one verdict
 
 If you omit `--seed`, a random seed is chosen and printed (`seed=... (re-run
 with --seed ... to reproduce)`) so you can replay the exact same states.
+Run `python3 devkit.py --help` (or `... <command> --help`) for the full option
+list — e.g. `play --bots greedy,random-legal,greedy` to pick the bot mix and
+`-v` to print every turn. See `devkit/README.md`.
 
 `selftest` exits non-zero if any case is invalid, times out, or errors, so it
 works as a quick CI check too. See `devkit/README.md` for details (the core

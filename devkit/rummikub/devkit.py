@@ -44,6 +44,19 @@ def _resolve_seed(seed: int | None) -> int:
     return time.time_ns() % (2**31)
 
 
+def _bots_spec(spec: str) -> list[str]:
+    """argparse type for --bots: comma-separated difficulties, e.g.
+    'greedy,random-legal,greedy' (cycled to fill the bot seats)."""
+    parts = [p.strip() for p in spec.split(",") if p.strip()]
+    if not parts:
+        raise argparse.ArgumentTypeError("empty --bots list")
+    bad = [p for p in parts if p not in BOT_DIFFICULTIES]
+    if bad:
+        raise argparse.ArgumentTypeError(
+            f"unknown bot difficulty {bad}; choose from: {', '.join(BOT_DIFFICULTIES)}")
+    return parts
+
+
 def _rules_from_cfg(cfg: dict) -> dict:
     return {"initial_meld_minimum": int(cfg["tournament"].get("initial_meld_minimum", 30))}
 
@@ -180,13 +193,17 @@ def cmd_play(args) -> int:
     table_size = int(cfg["tournament"].get("table_size", 4))
     seed = _resolve_seed(args.seed)
     rng = random.Random(seed)
+    bot_desc = f"bots={args.bots}" if args.bots else "random mix of difficulties"
     print(f"play: {args.games} local game(s) vs {table_size - 1} bots "
-          f"(mixed difficulties), seed={seed} (re-run with --seed {seed} to reproduce), "
+          f"({bot_desc}), seed={seed} (re-run with --seed {seed} to reproduce), "
           f"player={args.player}, "
           f"time limit {tournament.limits.time_limit_seconds}s/turn")
     results = []
     for i in range(args.games):
-        diffs = [rng.choice(BOT_DIFFICULTIES) for _ in range(table_size - 1)]
+        if args.bots is None:
+            diffs = [rng.choice(BOT_DIFFICULTIES) for _ in range(table_size - 1)]
+        else:
+            diffs = [args.bots[j % len(args.bots)] for j in range(table_size - 1)]
         table = ["you"] + [f"bot-{j}" for j in range(table_size - 1)]
         sources = {"you": ("submission", args.player)}
         for j, d in enumerate(diffs):
@@ -206,39 +223,65 @@ def cmd_play(args) -> int:
     return 0
 
 
+EXAMPLES = """examples:
+  python3 devkit.py turn myplayer < turn.json
+  python3 devkit.py selftest myplayer -n 20
+  python3 devkit.py selftest myplayer --seed 1737052800   # replay a seed
+  python3 devkit.py play myplayer -g 10 -v
+  python3 devkit.py play myplayer -g 5 --bots greedy,random-legal,greedy
+"""
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="rummikub-dev",
-        description="Develop and test your Rummikub player locally (no server needed).")
+        description="Develop and test your Rummikub player locally (no server needed).",
+        epilog=EXAMPLES, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default="config.yaml",
-                    help="config file to use; missing file = defaults (default: config.yaml)")
-    sub = ap.add_subparsers(dest="command", required=True)
+                    help="config file to use; a missing file means the standard defaults "
+                         "(default: config.yaml)")
+    sub = ap.add_subparsers(dest="command", required=True, metavar="command")
 
     def add_player(p):
         p.add_argument("player", nargs="?", default=".",
-                       help="directory containing run.sh (default: current directory)")
+                       help="player directory containing run.sh (default: current directory)")
 
-    p_turn = sub.add_parser("turn", help="run one turn doc from stdin and print the verdict")
+    p_turn = sub.add_parser(
+        "turn", help="run ONE turn doc from stdin and print the verdict",
+        epilog="example: python3 devkit.py turn myplayer < turn.json",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     add_player(p_turn)
     p_turn.set_defaults(fn=cmd_turn)
 
-    p_self = sub.add_parser("selftest",
-                            help="run the player on N random valid game states")
+    p_self = sub.add_parser(
+        "selftest", help="run the player on N random valid game states",
+        epilog="example: python3 devkit.py selftest myplayer -n 20 --seed 42",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     add_player(p_self)
     p_self.add_argument("-n", "--cases", type=int, default=20,
-                        help="number of generated states (default: 20)")
+                        help="number of generated states to play (default: 20)")
     p_self.add_argument("--seed", type=int, default=None,
-                        help="probe seed; if omitted a random seed is chosen and printed")
+                        help="seed for reproducibility; if omitted a random seed is "
+                             "chosen and printed so you can replay it")
     p_self.set_defaults(fn=cmd_selftest)
 
-    p_play = sub.add_parser("play", help="play full games locally against mixed bots")
+    p_play = sub.add_parser(
+        "play", help="play full games locally against bots",
+        epilog="example: python3 devkit.py play myplayer -g 10 --bots greedy -v",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     add_player(p_play)
     p_play.add_argument("-g", "--games", type=int, default=1,
-                        help="number of games; no cap (default: 1)")
+                        help="number of games to play; no cap (default: 1)")
     p_play.add_argument("--seed", type=int, default=None,
-                        help="game seed; if omitted a random seed is chosen and printed")
+                        help="seed for reproducibility; if omitted a random seed is "
+                             "chosen and printed so you can replay it")
+    p_play.add_argument("--bots", type=_bots_spec, default=None, metavar="LIST",
+                        help="comma-separated bot difficulties for the bot seats, cycled "
+                             "to fill the table, e.g. --bots greedy,random-legal "
+                             f"(choices: {', '.join(BOT_DIFFICULTIES)}; "
+                             "default: a random mix each game)")
     p_play.add_argument("-v", "--verbose", action="store_true",
-                        help="print every turn of every game")
+                        help="print every turn of every game, not just the summary")
     p_play.set_defaults(fn=cmd_play)
 
     args = ap.parse_args(argv)

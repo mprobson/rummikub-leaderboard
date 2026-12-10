@@ -13,9 +13,7 @@ standard library. From this folder:
 python3 devkit.py selftest myplayer -n 20     # works as-is
 ```
 
-(From anywhere: `python3 /path/to/devkit/devkit.py ...`. If you prefer `uv`,
-`uv sync && uv run rummikub-dev ...` installs a `rummikub-dev` command —
-same thing; plain `python3 devkit.py` is all you need.)
+(From anywhere: `python3 /path/to/devkit/devkit.py ...`.)
 
 Your player lives in `myplayer/` (a copy of the example Python player):
 `myplayer/run.sh` is what gets executed, once per turn, with one JSON turn
@@ -24,11 +22,9 @@ folder with your own language — just keep a `run.sh` at the top).
 
 ## Commands
 
-All commands take the player directory as an optional last argument
-(default: `.`). If a `config.yaml` exists next to you it is used; otherwise
-the standard defaults apply (1.0 s per turn, `max_cores: 8`). Note: a
-`config.yaml` requires PyYAML (`pip install pyyaml`); without one, no
-third-party packages are needed at all.
+All commands take the **player directory** as an optional last argument
+(default: the current directory). Full option list with examples:
+`python3 devkit.py --help` and `python3 devkit.py <command> --help`.
 
 ```bash
 # 1. Run ONE turn: feed a turn doc on stdin, see the verdict
@@ -38,10 +34,20 @@ python3 devkit.py turn myplayer < turn.json
 python3 devkit.py selftest myplayer -n 20
 # exits 0 if every case was ok or a draw; prints per-case status/elapsed/reason
 
-# 3. Play full games locally against a mix of bot difficulties
-#    (random-legal and greedy are mixed randomly per game; no cap on -g)
+# 3. Play full games locally against bots
 python3 devkit.py play myplayer -g 10 -v
 ```
+
+Common options:
+
+| option | meaning |
+|---|---|
+| `player` (last arg) | directory containing your `run.sh` (default: `.`) |
+| `-n / --cases N` | selftest: number of generated states (default: 20) |
+| `-g / --games N` | play: number of games — no cap (default: 1) |
+| `--seed S` | replay a previous run; if omitted, a random seed is chosen and printed |
+| `--bots LIST` | play: bot mix, e.g. `--bots greedy,random-legal,greedy` (cycled to fill the table; default: random mix each game) |
+| `-v / --verbose` | play: print every turn of every game, not just the summary |
 
 **Seeds:** if you omit `--seed`, a random (time-based) seed is chosen and
 printed in the header and summary, e.g. `seed=1737052800 (re-run with
@@ -68,3 +74,21 @@ states/games — handy when you find a failing case and want to debug it.
 - `docs/PROTOCOL.md` in the course repo — the exact JSON you read/write.
 - `docs/RULES.md` in the course repo — the rules as implemented (stock
   Rummikub: 106 tiles, runs 3–13, groups 3–4, joker = 30, initial meld >= 30).
+
+<details>
+<summary>Advanced: uv install, config.yaml, and custom limits</summary>
+
+- **uv entry point (optional).** `uv sync && uv run rummikub-dev ...` installs
+  the kit and gives you a `rummikub-dev` command instead of
+  `python3 devkit.py` — same code, no difference in behavior.
+- **config.yaml (optional).** If a `config.yaml` exists next to
+  `devkit.py`, its values are used (same format as the server's); a missing
+  file means the standard defaults (1.0 s per turn, `max_cores: 8`, table
+  size 4, initial meld minimum 30). A `config.yaml` requires PyYAML
+  (`pip install pyyaml`); without one, no third-party packages are needed.
+  Global flag: `--config PATH` (default: `config.yaml`).
+- **Limits are best effort locally** (see Notes above); tweak
+  `limits.time_limit_seconds` in a config.yaml to experiment with a
+  different per-turn budget.
+
+</details>

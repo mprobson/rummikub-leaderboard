@@ -34,6 +34,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   third-party packages. `config.py` imports PyYAML lazily (only when a
   `config.yaml` actually exists), making the vendored engine pure-stdlib;
   `devkit/pyproject.toml` no longer depends on the main repo's git URL.
+- Dev kit UX polish: `play` gained `--bots LIST` (e.g. `--bots
+  greedy,random-legal,greedy`, cycled to fill the table; default stays a
+  random mix per game); `--help` on the top level and each subcommand now
+  lists the subcommands/options with examples and explains the player-dir
+  argument, `--seed` replay, `--bots`, and `-v` (print every turn).
+  `devkit/README.md` has an options table and moved the uv/config.yaml
+  details into an advanced `<details>` drop-down at the end.
 - Documented the release & changelog process in `PLANNING.md` (§13): every
   change updates `[Unreleased]` in this file on its feature branch; releases
   are cut by moving `[Unreleased]` into a new dated version section and
