@@ -10,3 +10,5 @@ repos/
 dist/
 build/
 *.egg-info/
+*.swp
+*.swo
