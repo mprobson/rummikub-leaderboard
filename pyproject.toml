@@ -1,6 +1,6 @@
 [project]
 name = "rummikub-leaderboard"
-version = "0.1.0"
+version = "0.10.0"
 description = "Course tournament system for student-implemented Rummikub players"
 requires-python = ">=3.11"
 dependencies = [
