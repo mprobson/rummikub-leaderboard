@@ -49,9 +49,12 @@ def _ensure_repo(repo: str):
         _run(["git", "--git-dir", repo, "symbolic-ref", "HEAD", "refs/heads/main"])
 
 
-def commit_tree(cfg: dict, student_name: str, src_dir: str, message: str) -> str | None:
+def commit_tree(cfg: dict, student_name: str, src_dir: str, message: str,
+                when: float | None = None) -> str | None:
     """Commit the file tree at `src_dir` to refs/heads/main of the student's
-    bare repo; returns the commit sha (None if git is unavailable)."""
+    bare repo; returns the commit sha (None if git is unavailable or fails).
+    `when` (epoch seconds) sets the author/committer date — used by the
+    backfill tool to preserve original upload times."""
     if not _git():
         return None
     repo = repo_path(cfg, student_name)
@@ -70,6 +73,10 @@ def commit_tree(cfg: dict, student_name: str, src_dir: str, message: str) -> str
                 GIT_COMMITTER_NAME="Rummikub",
                 GIT_COMMITTER_EMAIL="rummikub@localhost",
             )
+            if when is not None:
+                stamp = f"@{int(when)} +0000"
+                env["GIT_AUTHOR_DATE"] = stamp
+                env["GIT_COMMITTER_DATE"] = stamp
             head = _run(["git", "--git-dir", repo, "rev-parse", "--verify", "HEAD"])
             if head.returncode == 0:
                 # seed the temp index from HEAD so `add -A` also stages deletions

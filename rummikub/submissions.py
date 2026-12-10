@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import io
+import logging
 import shutil
 import tempfile
 import zipfile
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 from . import gitstore
 from .runner import smoke_test_submission
@@ -119,8 +122,13 @@ def store_submission(cfg: dict, db, student_id: int, filename: str, data: bytes,
         name = db.student_name(student_id) or str(student_id)
         try:
             sha = gitstore.commit_tree(cfg, name, str(staging), f"submission ({source}, {filename})")
-        except Exception:
-            sha = None  # git history is best-effort; never block a valid submission
+        except Exception as exc:
+            # git history is best-effort; never block a valid submission — but
+            # say so loudly, otherwise history silently goes missing (this is
+            # how a server ends up with submissions but no git_commit)
+            log.warning("git history commit failed for student %s (%s): %s",
+                        name, filename, exc, exc_info=True)
+            sha = None
         sub_id = db.add_submission(student_id, filename, data, source=source,
                                    note=note, git_commit=sha)
         dest = subs_root / str(student_id) / str(sub_id)

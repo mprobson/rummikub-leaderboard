@@ -6,6 +6,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `tools/backfill_history.py`: one-time backfill that commits old submissions
+  (stored before the git-history feature, `git_commit = NULL`) from their
+  staged dirs under `submissions/<sid>/<id>/` into `repos/<name>.git` with the
+  original upload timestamps, then records the sha — idempotent, `--dry-run`
+  supported. `gitstore.commit_tree` gained a `when=` parameter for this;
+  `DB.set_git_commit` added. Run on the server: `uv run python tools/backfill_history.py`.
+
+### Fixed
+
+- Submission git-history failures were silently swallowed
+  (`except Exception: sha = None`), so a server with a broken git setup ends
+  up with submissions but no `git_commit` and an empty history UI. Now logged
+  as a warning with traceback per failed upload, plus a startup warning in
+  the web app when `git` is missing from PATH or `repos/` is not creatable.
+  `deploy/README.md` step 4 now creates `repos/` and documents the git /
+  `safe.directory` requirements and the backfill command.
+
 ## [0.10.0] - 2026-12-10
 
 ### Added

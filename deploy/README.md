@@ -23,8 +23,13 @@ EOF
 sudo chmod 600 /etc/rummikub-leaderboard.env
 sudo chown rummikub:rummikub /etc/rummikub-leaderboard.env
 
-# 4. writable runtime dirs (data/ and submissions/ are gitignored)
-sudo -u rummikub mkdir -p data submissions
+# 4. writable runtime dirs (data/, submissions/, repos/ are gitignored)
+sudo -u rummikub mkdir -p data submissions repos
+# submission git history also needs `git` on the service user's PATH, and the
+# repo dir writable by that user (if you clone as root but run the service as
+# another user, add: sudo -u rummikub git config --global --add safe.directory /opt/rummikub-leaderboard)
+# if you have submissions from before the git-history feature was deployed,
+# backfill their history once:  sudo -u rummikub uv run python tools/backfill_history.py
 
 # 5. systemd service + nginx
 sudo cp deploy/rummikub.service /etc/systemd/system/

@@ -132,6 +132,11 @@ class DB:
             self.conn.commit()
             return cur.lastrowid
 
+    def set_git_commit(self, sub_id: int, sha: str):
+        with self._lock:
+            self.conn.execute("UPDATE submissions SET git_commit=? WHERE id=?", (sha, sub_id))
+            self.conn.commit()
+
     def student_name(self, student_id: int) -> str | None:
         with self._lock:
             row = self.conn.execute("SELECT name FROM students WHERE id=?", (student_id,)).fetchone()

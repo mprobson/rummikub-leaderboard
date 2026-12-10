@@ -10,7 +10,10 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
+import os
 import secrets
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -29,11 +32,23 @@ from rummikub.tournament import Tournament
 WEB_DIR = Path(__file__).resolve().parent
 SESSION_TTL = 7 * 86400
 
+log = logging.getLogger("web.app")
+
 
 def create_app(cfg: dict) -> FastAPI:
     app = FastAPI(title="Rummikub Leaderboard")
     app.state.cfg = cfg
     app.state.db = DB(cfg["paths"]["database"])
+    # submission git history is best-effort: fail loudly at startup if the
+    # environment can't support it (no git binary, unwritable repos dir)
+    if shutil.which("git") is None:
+        log.warning("git binary not on PATH — submission git history is DISABLED")
+    else:
+        try:
+            os.makedirs(gitstore.repos_dir(cfg), exist_ok=True)
+        except OSError as exc:
+            log.warning("cannot create repos dir %r (%s) — submission git history "
+                        "will fail on every upload", gitstore.repos_dir(cfg), exc)
     app.state.jobs: dict[str, dict] = {}
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     templates = Jinja2Templates(directory=WEB_DIR / "templates")
