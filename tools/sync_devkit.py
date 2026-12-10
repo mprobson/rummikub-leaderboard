@@ -22,8 +22,10 @@ def main():
         if not (src_pkg / f.name).exists():
             f.unlink()
     for name in ("run.sh", "player.py"):
-        shutil.copy2(ROOT / "examples" / "python" / name,
-                     ROOT / "devkit" / "myplayer" / name)
+        dst = ROOT / "devkit" / "myplayer" / name
+        shutil.copy2(ROOT / "examples" / "python" / name, dst)
+        if name == "run.sh":
+            dst.chmod(0o755)  # keep it directly executable
     n = len(list(dst_pkg.glob("*.py")))
     print(f"synced {n} modules -> devkit/rummikub/ and refreshed devkit/myplayer/")
 
