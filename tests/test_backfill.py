@@ -65,6 +65,37 @@ class BackfillTest(unittest.TestCase):
             self.assertEqual(stats2["committed"], 0)
             self.assertEqual(stats2["already_had_history"], 3)
 
+    def test_backfill_with_relative_paths_commits_real_files(self):
+        """Regression: relative submissions_dir/repos_dir made commit_tree's
+        --work-tree resolve twice -> empty trees. Uses relative cfg paths."""
+        import os
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            cfg = copy.deepcopy(DEFAULTS)
+            cfg["paths"]["database"] = "test.db"          # relative
+            cfg["paths"]["submissions_dir"] = "submissions"
+            cfg["paths"]["repos_dir"] = "repos"
+            old_cwd = os.getcwd()
+            os.chdir(tmp)
+            try:
+                db = DB(cfg["paths"]["database"])
+                sid = db.add_student("carol", "tok")
+                sub_id = db.add_submission(sid, "v1.py", b"code", git_commit=None)
+                d = Path("submissions") / str(sid) / str(sub_id)
+                d.mkdir(parents=True)
+                (d / "player.py").write_text("# hello\n")
+                db.close()
+                stats = run_backfill(cfg)
+                self.assertEqual(stats["committed"], 1)
+                import subprocess
+                out = subprocess.run(
+                    ["git", "--git-dir", os.path.abspath("repos/carol.git"),
+                     "ls-tree", "-r", "--name-only", "main"],
+                    capture_output=True, text=True)
+                self.assertIn("player.py", out.stdout)
+            finally:
+                os.chdir(old_cwd)
+
     def test_backfill_skips_rows_without_staged_dirs(self):
         with tempfile.TemporaryDirectory() as tmp_str:
             tmp = Path(tmp_str)

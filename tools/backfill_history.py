@@ -17,7 +17,11 @@ root on the server:
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
+
+# always import rummikub from THIS repo, not a possibly-stale installed copy
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from rummikub import gitstore
 from rummikub.config import load_config

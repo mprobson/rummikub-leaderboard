@@ -21,6 +21,9 @@ _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 
 MAX_DIFF_BYTES = 200_000
 
+# git's well-known empty tree object
+EMPTY_TREE_SHA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
 
 def _git() -> str | None:
     return shutil.which("git")
@@ -58,6 +61,10 @@ def commit_tree(cfg: dict, student_name: str, src_dir: str, message: str,
     if not _git():
         return None
     repo = repo_path(cfg, student_name)
+    # src_dir must be absolute: it is used both as subprocess cwd and as
+    # --work-tree, and a relative path would resolve twice (cwd-relative
+    # work-tree under a cwd already inside it) -> silently empty trees
+    src_dir = os.path.abspath(src_dir)
     lock_path = repo + ".lock"
     os.makedirs(os.path.dirname(repo), exist_ok=True)
     with open(lock_path, "w") as lock:
@@ -81,11 +88,15 @@ def commit_tree(cfg: dict, student_name: str, src_dir: str, message: str,
             if head.returncode == 0:
                 # seed the temp index from HEAD so `add -A` also stages deletions
                 _run(["git", "--git-dir", repo, "read-tree", head.stdout.strip()], env=env)
-            _run(["git", "--git-dir", repo, "--work-tree", src_dir, "add", "-A", "."],
-                 env=env, cwd=src_dir)
+            add = _run(["git", "--git-dir", repo, "--work-tree", src_dir, "add", "-A", "."],
+                       env=env, cwd=src_dir)
+            if add.returncode != 0:
+                return None  # never commit an empty tree because add failed
             tree = _run(["git", "--git-dir", repo, "write-tree"], env=env)
             if tree.returncode != 0:
                 return None
+            if tree.stdout.strip() == EMPTY_TREE_SHA and os.listdir(src_dir):
+                return None  # src has files but nothing was staged — refuse
             args = ["git", "--git-dir", repo, "commit-tree", tree.stdout.strip(), "-m", message]
             if head.returncode == 0:
                 args += ["-p", head.stdout.strip()]

@@ -17,6 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `gitstore.commit_tree`: a *relative* `src_dir` was used as both subprocess
+  cwd and `--work-tree`, so the work-tree resolved twice and `git add` staged
+  nothing — every backfilled commit got an **empty tree** (same class of bug
+  as the earlier relative-`repos_dir` fix). `src_dir` is now made absolute,
+  `git add`'s return code is checked, and a commit whose tree is the empty
+  tree while the source dir is non-empty is refused. Regression test uses
+  relative config paths. `tools/backfill_history.py` also puts the repo root
+  first on `sys.path` so it never imports a stale installed `rummikub`.
 - Submission git-history failures were silently swallowed
   (`except Exception: sha = None`), so a server with a broken git setup ends
   up with submissions but no `git_commit` and an empty history UI. Now logged
