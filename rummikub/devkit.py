@@ -65,6 +65,21 @@ def _entrypoint_from_cfg(cfg: dict) -> tuple:
     return tuple(cfg["submission"].get("entrypoint", ["bash", "run.sh"]))
 
 
+def _default_player() -> str:
+    """Bare commands (no player arg) should just work from the devkit folder:
+    use myplayer/ if it is there, else the current directory."""
+    return "myplayer" if os.path.exists(os.path.join("myplayer", "run.sh")) else "."
+
+
+def _check_player_dir(cfg: dict, player: str) -> str | None:
+    """Return an error message if the player dir has no entrypoint script."""
+    script = _entrypoint_from_cfg(cfg)[-1]
+    if not os.path.exists(os.path.join(player, script)):
+        return (f"no {script!r} in {player!r} — pass your player directory, e.g. "
+                f"'python3 devkit.py selftest myplayer'")
+    return None
+
+
 def generate_probe_games(n: int, seed: int, rules: dict, limits_dict: dict) -> list[Game]:
     """Generate n distinct, non-final game states where it is "you"'s turn.
 
@@ -131,7 +146,17 @@ def cmd_turn(args) -> int:
     cfg = load_config(args.config)
     rules = _rules_from_cfg(cfg)
     limits = Limits.from_config(cfg)
-    doc = json.load(sys.stdin)
+    text = sys.stdin.read()
+    if not text.strip():
+        print("turn: empty stdin — feed a turn doc, e.g. "
+              "'python3 devkit.py turn myplayer < demo-input.json'", file=sys.stderr)
+        return 2
+    try:
+        doc = json.loads(text)
+    except json.JSONDecodeError as exc:
+        print(f"turn: stdin is not valid JSON ({exc}) — feed a turn doc, e.g. "
+              "'python3 devkit.py turn myplayer < demo-input.json'", file=sys.stderr)
+        return 2
     game = _game_from_doc(doc, rules)
     scratch_root = tempfile.mkdtemp(prefix="rummikub-devkit-")
     runner = SubmissionRunner("you", args.player, mode="per-turn", limits=limits,
@@ -243,8 +268,9 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="command", required=True, metavar="command")
 
     def add_player(p):
-        p.add_argument("player", nargs="?", default=".",
-                       help="player directory containing run.sh (default: current directory)")
+        p.add_argument("player", nargs="?", default=None,
+                       help="player directory containing run.sh "
+                            "(default: myplayer/ if present, else current directory)")
 
     p_turn = sub.add_parser(
         "turn", help="run ONE turn doc from stdin and print the verdict",
@@ -285,6 +311,13 @@ def main(argv: list[str] | None = None) -> int:
     p_play.set_defaults(fn=cmd_play)
 
     args = ap.parse_args(argv)
+    if args.player is None:
+        args.player = _default_player()
+    cfg = load_config(args.config)
+    err = _check_player_dir(cfg, args.player)
+    if err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
     return args.fn(args)
 
 

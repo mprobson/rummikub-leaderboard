@@ -23,12 +23,16 @@ folder with your own language — just keep a `run.sh` at the top).
 ## Commands
 
 All commands take the **player directory** as an optional last argument
-(default: the current directory). Full option list with examples:
-`python3 devkit.py --help` and `python3 devkit.py <command> --help`.
+(default: `myplayer/` if it exists, else the current directory — so from this
+folder, bare `python3 devkit.py selftest` just works). Full option list with
+examples: `python3 devkit.py --help` and `python3 devkit.py <command> --help`.
+If the directory has no `run.sh`, the command stops immediately with a clear
+error instead of failing every turn.
 
 ```bash
 # 1. Run ONE turn: feed a turn doc on stdin, see the verdict
-python3 devkit.py turn myplayer < turn.json
+#    (a sample turn doc ships as demo-input.json in this folder)
+python3 devkit.py turn myplayer < demo-input.json
 
 # 2. Selftest: generate N random valid game states and play each one
 python3 devkit.py selftest myplayer -n 20
@@ -42,7 +46,7 @@ Common options:
 
 | option | meaning |
 |---|---|
-| `player` (last arg) | directory containing your `run.sh` (default: `.`) |
+| `player` (last arg) | directory containing your `run.sh` (default: `myplayer/`, else `.`) |
 | `-n / --cases N` | selftest: number of generated states (default: 20) |
 | `-g / --games N` | play: number of games — no cap (default: 1) |
 | `--seed S` | replay a previous run; if omitted, a random seed is chosen and printed |

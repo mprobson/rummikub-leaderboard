@@ -26,6 +26,8 @@ def main():
         shutil.copy2(ROOT / "examples" / "python" / name, dst)
         if name == "run.sh":
             dst.chmod(0o755)  # keep it directly executable
+    # a sample turn doc so `turn` works out of the box in the student repo
+    shutil.copy2(ROOT / "examples" / "demo-input.json", ROOT / "devkit" / "demo-input.json")
     n = len(list(dst_pkg.glob("*.py")))
     print(f"synced {n} modules -> devkit/rummikub/ and refreshed devkit/myplayer/")
 

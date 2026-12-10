@@ -27,6 +27,11 @@ class DevkitSyncTest(unittest.TestCase):
                              (ROOT / "devkit" / "myplayer" / name).read_bytes(),
                              f"devkit/myplayer/{name} is stale; run tools/sync_devkit.py")
 
+    def test_demo_input_matches_example(self):
+        self.assertEqual((ROOT / "examples" / "demo-input.json").read_bytes(),
+                         (ROOT / "devkit" / "demo-input.json").read_bytes(),
+                         "devkit/demo-input.json is stale; run tools/sync_devkit.py")
+
 
 if __name__ == "__main__":
     unittest.main()

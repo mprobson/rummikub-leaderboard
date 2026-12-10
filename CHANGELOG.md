@@ -6,6 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Dev kit UX: the `player` argument now defaults to `myplayer/` when present
+  (so bare `python3 devkit.py selftest` works from the devkit folder), and a
+  missing `run.sh` in the player dir exits 2 with a clear message instead of
+  failing every turn with "not valid JSON". `turn` detects empty/invalid
+  stdin and says so. `demo-input.json` now ships in `devkit/` (synced from
+  `examples/`) so `python3 devkit.py turn myplayer < demo-input.json` works
+  out of the box in the student repo.
+
 ### Added
 
 - `tools/backfill_history.py`: one-time backfill that commits old submissions

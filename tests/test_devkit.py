@@ -135,6 +135,62 @@ class BotsOptionTest(unittest.TestCase):
         self.assertEqual(cm.exception.code, 2)
 
 
+class PlayerDirHandlingTest(unittest.TestCase):
+    def test_missing_runsh_exits_2_with_clear_error(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            buf = io.StringIO()
+            with contextlib.redirect_stderr(buf):
+                rc = devkit.main(["selftest", tmp, "-n", "1"])
+        self.assertEqual(rc, 2)
+        self.assertIn("run.sh", buf.getvalue())
+        self.assertIn("myplayer", buf.getvalue())
+
+    def test_default_player_prefers_myplayer(self):
+        import os
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            os.mkdir(os.path.join(tmp, "myplayer"))
+            open(os.path.join(tmp, "myplayer", "run.sh"), "w").close()
+            old = os.getcwd()
+            os.chdir(tmp)
+            try:
+                self.assertEqual(devkit._default_player(), "myplayer")
+            finally:
+                os.chdir(old)
+            os.remove(os.path.join(tmp, "myplayer", "run.sh"))
+            old = os.getcwd()
+            os.chdir(tmp)
+            try:
+                self.assertEqual(devkit._default_player(), ".")
+            finally:
+                os.chdir(old)
+
+    def test_turn_empty_stdin_exits_2(self):
+        old_stdin = devkit.sys.stdin
+        devkit.sys.stdin = io.StringIO("")
+        try:
+            buf = io.StringIO()
+            with contextlib.redirect_stderr(buf):
+                rc = devkit.main(["turn", EXAMPLE])
+        finally:
+            devkit.sys.stdin = old_stdin
+        self.assertEqual(rc, 2)
+        self.assertIn("empty stdin", buf.getvalue())
+
+    def test_turn_bad_json_stdin_exits_2(self):
+        old_stdin = devkit.sys.stdin
+        devkit.sys.stdin = io.StringIO("not json {")
+        try:
+            buf = io.StringIO()
+            with contextlib.redirect_stderr(buf):
+                rc = devkit.main(["turn", EXAMPLE])
+        finally:
+            devkit.sys.stdin = old_stdin
+        self.assertEqual(rc, 2)
+        self.assertIn("not valid JSON", buf.getvalue())
+
+
 class MissingConfigTest(unittest.TestCase):
     def test_load_config_tolerates_missing_file(self):
         cfg = devkit.load_config("/nonexistent/config.yaml")
