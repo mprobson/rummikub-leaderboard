@@ -43,8 +43,14 @@ def _merge(base: dict, override: dict) -> dict:
 
 
 def load_config(path: str = "config.yaml") -> dict:
-    with open(path) as f:
-        cfg = _merge(DEFAULTS, yaml.safe_load(f) or {})
+    """Load config.yaml over the defaults; a missing file means pure defaults
+    (used by the student dev kit, which ships no config.yaml)."""
+    import copy
+    file_cfg = {}
+    if path and os.path.exists(path):
+        with open(path) as f:
+            file_cfg = yaml.safe_load(f) or {}
+    cfg = _merge(copy.deepcopy(DEFAULTS), file_cfg)
     admin_token = os.environ.get("ADMIN_TOKEN")
     if admin_token:
         cfg["web"]["admin_token"] = admin_token

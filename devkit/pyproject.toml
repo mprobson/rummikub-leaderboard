@@ -1,0 +1,21 @@
+[project]
+name = "rummikub-devkit"
+version = "0.1.0"
+description = "Local dev kit for the Rummikub course tournament: test your player without submitting"
+requires-python = ">=3.11"
+dependencies = [
+    # The game engine, installed straight from the course repo.
+    # TODO(instructor): replace with the real course repo URL, e.g.
+    # "rummikub-leaderboard @ git+https://github.com/<org>/rummikub-leaderboard.git"
+    "rummikub-leaderboard @ git+https://github.com/YOUR-ORG/rummikub-leaderboard.git",
+]
+
+[project.scripts]
+rummikub-dev = "rummikub.devkit:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["devkit"]

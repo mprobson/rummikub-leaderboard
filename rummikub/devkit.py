@@ -1,0 +1,232 @@
+"""Student dev kit — test a player locally, without the server.
+
+Commands (player_dir defaults to the current directory and must contain
+run.sh, same as a submission):
+
+  turn      read ONE turn doc (JSON on stdin), run run.sh once, print verdict
+  selftest  generate N random valid game states, run the player on each one
+  play      play G full games locally against a mix of bot difficulties
+
+Run from the main repo as:  uv run python -m rummikub.devkit <command> ...
+The student devkit repo exposes the same commands as the `rummikub-dev` script.
+
+All commands use the standard limits (1s per turn, best effort: wall-clock kill
+works everywhere; the core cap is enforced via cgroups on Linux only). If a
+config.yaml exists it is used, otherwise the defaults apply.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import sys
+import tempfile
+
+from .bots import make_bot, random_legal_bot
+from .config import load_config
+from .db import DB
+from .engine import Game, GameConfig, IllegalMoveError
+from .protocol import STATUS_DRAW, STATUS_ERROR, STATUS_INVALID, STATUS_OK, STATUS_TIMEOUT
+from .runner import SubmissionRunner, turn_doc_for
+from .sandbox import Limits
+from .tournament import Tournament
+
+BOT_DIFFICULTIES = ["random-legal", "greedy"]
+
+
+def _rules_from_cfg(cfg: dict) -> dict:
+    return {"initial_meld_minimum": int(cfg["tournament"].get("initial_meld_minimum", 30))}
+
+
+def _entrypoint_from_cfg(cfg: dict) -> tuple:
+    return tuple(cfg["submission"].get("entrypoint", ["bash", "run.sh"]))
+
+
+def generate_probe_games(n: int, seed: int, rules: dict, limits_dict: dict) -> list[Game]:
+    """Generate n distinct, non-final game states where it is "you"'s turn.
+
+    Each probe starts from a fresh seeded game and plays 0-24 turns with a
+    random-legal bot on both sides (so some probes are pre-initial-meld, some
+    post), then advances until it is "you"'s turn again.
+    """
+    probes: list[Game] = []
+    i = 0
+    while len(probes) < n:
+        rng = random.Random(seed * 100003 + i)
+        i += 1
+        game = Game(["you", "bot"],
+                    GameConfig(seed=rng.randrange(2**31),
+                               initial_meld_min=rules["initial_meld_minimum"]))
+        bot = random_legal_bot(rng)
+        for _ in range(rng.randrange(0, 25)):
+            if game.over:
+                break
+            _play_bot_turn(game, bot, rules, limits_dict)
+        while not game.over and game.current_player != "you":
+            _play_bot_turn(game, bot, rules, limits_dict)
+        if game.over:
+            continue
+        probes.append(game)
+    return probes
+
+
+def _play_bot_turn(game: Game, bot, rules: dict, limits_dict: dict):
+    p = game.current_player
+    doc = turn_doc_for(game, "probe", p, rules, limits_dict)
+    reply = bot(doc)
+    if reply.get("draw"):
+        game.draw(p)
+    else:
+        try:
+            game.play(p, reply["board"], reply["hand"])
+        except IllegalMoveError:
+            game.draw(p)  # bots only propose legal moves; treat as draw defensively
+
+
+def _game_from_doc(doc: dict, rules: dict) -> Game:
+    """Reconstruct just enough Game state from a turn doc to validate a reply."""
+    game = Game(["you", "bot"],
+                GameConfig(seed=0, initial_meld_min=rules["initial_meld_minimum"]))
+    game.board = [list(s) for s in doc.get("board") or []]
+    game.hands = {"you": list(doc.get("hand") or []), "bot": []}
+    if doc.get("you_melded"):
+        game.melded.add("you")
+    game.turn_no = int(doc.get("turn") or 0)
+    return game
+
+
+def _print_outcome(label: str, out) -> None:
+    line = f"{label}: status={out.status} elapsed={out.elapsed_ms:.1f}ms"
+    if out.reason:
+        line += f" reason={out.reason!r}"
+    print(line)
+    if out.board is not None:
+        print(f"  move: {json.dumps({'board': out.board, 'hand': out.hand}, sort_keys=True)}")
+
+
+def cmd_turn(args) -> int:
+    cfg = load_config(args.config)
+    rules = _rules_from_cfg(cfg)
+    limits = Limits.from_config(cfg)
+    doc = json.load(sys.stdin)
+    game = _game_from_doc(doc, rules)
+    scratch_root = tempfile.mkdtemp(prefix="rummikub-devkit-")
+    runner = SubmissionRunner("you", args.player, mode="per-turn", limits=limits,
+                              rules=rules, scratch_root=scratch_root,
+                              entrypoint=_entrypoint_from_cfg(cfg))
+    runner.begin_game(game_id="turn", players=game.players_view(), seed=0)
+    try:
+        out = runner.take_turn(game, "turn")
+    finally:
+        runner.end_game(game_id="turn", winner=None, scores={})
+    _print_outcome("turn", out)
+    return 0 if out.status in (STATUS_OK, STATUS_DRAW) else 1
+
+
+def cmd_selftest(args) -> int:
+    cfg = load_config(args.config)
+    rules = _rules_from_cfg(cfg)
+    limits = Limits.from_config(cfg)
+    games = generate_probe_games(args.cases, args.seed, rules, limits.as_dict())
+    print(f"selftest: {len(games)} generated states (seed={args.seed}), "
+          f"time limit {limits.time_limit_seconds}s/turn, player={args.player}")
+    scratch_root = tempfile.mkdtemp(prefix="rummikub-devkit-")
+    runner = SubmissionRunner("you", args.player, mode="per-turn", limits=limits,
+                              rules=rules, scratch_root=scratch_root,
+                              entrypoint=_entrypoint_from_cfg(cfg))
+    # one shared scratch across all probes: a compiled player pays its build
+    # once (warm-up), not once per probe
+    runner.begin_game(game_id="selftest", players=["you", "bot"], seed=args.seed)
+    counts = {STATUS_OK: 0, STATUS_DRAW: 0, STATUS_INVALID: 0,
+              STATUS_TIMEOUT: 0, STATUS_ERROR: 0}
+    try:
+        for i, game in enumerate(games):
+            out = runner.take_turn(game, "selftest")
+            counts[out.status] = counts.get(out.status, 0) + 1
+            _print_outcome(f"case {i + 1:>3}/{len(games)}", out)
+    finally:
+        runner.end_game(game_id="selftest", winner=None, scores={})
+    print("summary: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+    bad = counts[STATUS_INVALID] + counts[STATUS_TIMEOUT] + counts[STATUS_ERROR]
+    if bad:
+        print(f"FAIL: {bad} of {len(games)} cases invalid/timeout/error")
+        return 1
+    print(f"PASS: all {len(games)} cases ok or draw")
+    return 0
+
+
+def cmd_play(args) -> int:
+    cfg = load_config(args.config)
+    rules = _rules_from_cfg(cfg)
+    tmp = tempfile.mkdtemp(prefix="rummikub-play-")
+    cfg["paths"]["database"] = os.path.join(tmp, "play.db")
+    cfg["paths"]["scratch_dir"] = os.path.join(tmp, "scratch")
+    cfg["runner"]["max_concurrent_games"] = 1
+    db = DB(cfg["paths"]["database"])
+    tournament = Tournament(cfg, db)
+    table_size = int(cfg["tournament"].get("table_size", 4))
+    rng = random.Random(args.seed)
+    print(f"play: {args.games} local game(s) vs {table_size - 1} bots "
+          f"(mixed difficulties, seed={args.seed}), player={args.player}, "
+          f"time limit {tournament.limits.time_limit_seconds}s/turn")
+    results = []
+    for i in range(args.games):
+        diffs = [rng.choice(BOT_DIFFICULTIES) for _ in range(table_size - 1)]
+        table = ["you"] + [f"bot-{j}" for j in range(table_size - 1)]
+        sources = {"you": ("submission", args.player)}
+        for j, d in enumerate(diffs):
+            sources[f"bot-{j}"] = ("bot", make_bot(d, rng.randrange(2**31)))
+        res = tournament.play_game(f"local-{i + 1}", table, sources,
+                                   round_no=0, table_no=0,
+                                   seed=rng.randrange(2**31),
+                                   verbose=args.verbose, practice=True)
+        results.append(res)
+        print(f"game {i + 1:>3}/{args.games}: winner={res.winner} "
+              f"turns={res.turns_played} reason={res.end_reason} bots={diffs}")
+    wins = sum(1 for r in results if r.winner == "you")
+    avg_turns = sum(r.turns_played for r in results) / max(1, len(results))
+    print(f"summary: you won {wins}/{len(results)} "
+          f"({wins / max(1, len(results)):.0%}), avg turns {avg_turns:.0f}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="rummikub-dev",
+        description="Develop and test your Rummikub player locally (no server needed).")
+    ap.add_argument("--config", default="config.yaml",
+                    help="config file to use; missing file = defaults (default: config.yaml)")
+    sub = ap.add_subparsers(dest="command", required=True)
+
+    def add_player(p):
+        p.add_argument("player", nargs="?", default=".",
+                       help="directory containing run.sh (default: current directory)")
+
+    p_turn = sub.add_parser("turn", help="run one turn doc from stdin and print the verdict")
+    add_player(p_turn)
+    p_turn.set_defaults(fn=cmd_turn)
+
+    p_self = sub.add_parser("selftest",
+                            help="run the player on N random valid game states")
+    add_player(p_self)
+    p_self.add_argument("-n", "--cases", type=int, default=20,
+                        help="number of generated states (default: 20)")
+    p_self.add_argument("--seed", type=int, default=0, help="probe seed (default: 0)")
+    p_self.set_defaults(fn=cmd_selftest)
+
+    p_play = sub.add_parser("play", help="play full games locally against mixed bots")
+    add_player(p_play)
+    p_play.add_argument("-g", "--games", type=int, default=1,
+                        help="number of games; no cap (default: 1)")
+    p_play.add_argument("--seed", type=int, default=0, help="game seed (default: 0)")
+    p_play.add_argument("-v", "--verbose", action="store_true",
+                        help="print every turn of every game")
+    p_play.set_defaults(fn=cmd_play)
+
+    args = ap.parse_args(argv)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

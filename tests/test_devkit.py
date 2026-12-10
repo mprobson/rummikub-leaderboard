@@ -1,0 +1,85 @@
+import io
+import json
+import os
+import unittest
+from pathlib import Path
+
+from rummikub import devkit
+from rummikub.sandbox import Limits
+
+ROOT = Path(__file__).resolve().parent.parent
+EXAMPLE = str(ROOT / "examples" / "python")
+GARBAGE = str(ROOT / "tests" / "fixtures" / "garbage")
+RULES = {"initial_meld_minimum": 30}
+LIMITS = Limits.from_config({})  # defaults: 1.0s/turn
+
+
+def write_cfg(tmp: Path, max_turns: int = 2000) -> str:
+    cfg = tmp / "config.yaml"
+    cfg.write_text(f"tournament:\n  max_turns: {max_turns}\n")
+    return str(cfg)
+
+
+class GenerateProbeGamesTest(unittest.TestCase):
+    def test_generates_n_distinct_nonfinal_states_with_you_to_move(self):
+        games = devkit.generate_probe_games(8, seed=42, rules=RULES,
+                                            limits_dict=LIMITS.as_dict())
+        self.assertEqual(len(games), 8)
+        for g in games:
+            self.assertFalse(g.over)
+            self.assertEqual(g.current_player, "you")
+            self.assertIn("you", g.players)
+        # states are actually distinct (different hands/boards across probes)
+        states = {(tuple(sorted(g.hands["you"])), tuple(map(tuple, g.board)))
+                  for g in games}
+        self.assertGreater(len(states), 1)
+
+    def test_probes_cover_pre_and_post_meld(self):
+        games = devkit.generate_probe_games(30, seed=3, rules=RULES,
+                                            limits_dict=LIMITS.as_dict())
+        melded = [("you" in g.melded) for g in games]
+        self.assertIn(True, melded)
+        self.assertIn(False, melded)
+
+
+class SelftestCommandTest(unittest.TestCase):
+    def test_example_player_passes(self):
+        rc = devkit.main(["selftest", EXAMPLE, "-n", "4", "--seed", "1"])
+        self.assertEqual(rc, 0)
+
+    def test_garbage_player_fails(self):
+        rc = devkit.main(["selftest", GARBAGE, "-n", "2", "--seed", "1"])
+        self.assertEqual(rc, 1)
+
+
+class TurnCommandTest(unittest.TestCase):
+    def test_turn_reads_stdin_doc(self):
+        doc = (ROOT / "examples" / "demo-input.json").read_text()
+        old_stdin = devkit.sys.stdin
+        devkit.sys.stdin = io.StringIO(doc)
+        try:
+            rc = devkit.main(["turn", EXAMPLE])
+        finally:
+            devkit.sys.stdin = old_stdin
+        # demo-input.json + example player => a valid reply (ok or draw)
+        self.assertEqual(rc, 0)
+
+
+class PlayCommandTest(unittest.TestCase):
+    def test_play_two_games(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = write_cfg(Path(tmp), max_turns=30)  # keep the test fast
+            rc = devkit.main(["--config", cfg, "play", EXAMPLE, "-g", "2", "--seed", "5"])
+        self.assertEqual(rc, 0)
+
+
+class MissingConfigTest(unittest.TestCase):
+    def test_load_config_tolerates_missing_file(self):
+        cfg = devkit.load_config("/nonexistent/config.yaml")
+        self.assertEqual(cfg["limits"]["time_limit_seconds"], 1.0)
+        self.assertEqual(cfg["tournament"]["initial_meld_minimum"], 30)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -61,7 +61,8 @@ Every tunable — per-turn `time_limit_seconds` (default 1.0), `max_cores`
 ├── uv.lock              pinned dependencies
 ├── rummikub/            engine, protocol, runner, tournament, db
 ├── web/                 FastAPI app, templates, static
-├── docs/                PROTOCOL.md (student spec), RULES.md, STUDENTS.md, CLASS-INTRO.md
+├── docs/                PROTOCOL.md (student spec), RULES.md, STUDENTS.md
+├── devkit/              self-contained local dev kit for students (copy into the student repo)
 ├── tests/               unittest suite (pytest-compatible)
 ├── submissions/         uploaded student code (gitignored)
 └── data/                leaderboard.db (gitignored)

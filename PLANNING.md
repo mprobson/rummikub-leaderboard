@@ -323,7 +323,18 @@ rummikub-leaderboard/
    repos as the history of record, web/CLI uploads mirrored in as commits
    (phase 1), `git push` to `main` over HTTPS with the existing name+token
    via nginx `auth_request` + git-http-backend and a validating pre-receive
-   hook (phase 2); SSH keys deferred to phase 3. Proposed, not yet implemented.
+   hook (phase 2); SSH keys deferred to phase 3. Phase 1 implemented; phases
+   2–3 deferred.
+9. **Local development / dev kit:** students test locally without submitting.
+   `rummikub/devkit.py` provides `turn` (one stdin doc → verdict), `selftest`
+   (N random valid board states, exit non-zero on any bad case), and `play`
+   (full games vs a random mix of bot difficulties, no cap on `--games`).
+   Shipped to students as the self-contained `devkit/` folder (copied into
+   the separate student-facing repo; its `pyproject.toml` installs the engine
+   from the main repo's git URL — main repo is now pip-installable). Limits
+   are best-effort locally: 1 s wall-clock kill everywhere, core cap via
+   cgroups on Linux only. Bot code is not obscured (repo is public anyway).
+   Resolved.
 
 Tunables you plan to tweak later: `time_limit_seconds` (start 1.0), `max_cores`
 (start 8), and the games-per-round / rounds counts.

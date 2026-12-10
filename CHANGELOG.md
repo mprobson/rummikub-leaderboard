@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Student **dev kit** for local development without submitting:
+  `rummikub/devkit.py` (`python -m rummikub.devkit` / `rummikub-dev`) with
+  three commands — `turn` (run one turn doc from stdin and print the
+  verdict), `selftest -n N` (generate N random valid board states and play
+  each, exit non-zero on any invalid/timeout/error), and `play -g N`
+  (full local games against a random mix of `random-legal`/`greedy` bots,
+  no cap on N). Uses the standard 1 s/turn limit (wall-clock kill everywhere,
+  core cap via cgroups on Linux) and the same pre-game warm-up, so compiled
+  players pay their build once per run. Packaged as a self-contained
+  `devkit/` folder (own `pyproject.toml` pulling the engine from the main
+  repo's git URL, `myplayer/` starter, README) to copy into the student-facing
+  repo; the main repo is now pip-installable (`[build-system]`, wheel ships
+  only the `rummikub` package). `load_config()` tolerates a missing
+  config.yaml (defaults) so the dev kit needs no config. Documented in
+  `docs/STUDENTS.md` §2; tests in `tests/test_devkit.py`.
 - Documented the release & changelog process in `PLANNING.md` (§13): every
   change updates `[Unreleased]` in this file on its feature branch; releases
   are cut by moving `[Unreleased]` into a new dated version section and

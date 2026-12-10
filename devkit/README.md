@@ -1,0 +1,60 @@
+# Rummikub dev kit
+
+Test your player **locally** — no server, no submission, no waiting for the
+leaderboard. The dev kit runs your `run.sh` against the exact same game
+engine, rules, and 1-second-per-turn limit the server uses.
+
+## Setup
+
+```bash
+uv sync          # installs the engine + this kit into .venv
+```
+
+(Any Python >= 3.11 environment works; `uv` is just the easiest.)
+
+Your player lives in `myplayer/` (a copy of the example Python player):
+`myplayer/run.sh` is what gets executed, once per turn, with one JSON turn
+document on stdin. Put your code in `myplayer/player.py` (or replace the
+folder with your own language — just keep a `run.sh` at the top).
+
+## Commands
+
+All commands take the player directory as an optional last argument
+(default: `.`). If a `config.yaml` exists next to you it is used; otherwise
+the standard defaults apply (1.0 s per turn, `max_cores: 8`).
+
+```bash
+# 1. Run ONE turn: feed a turn doc on stdin, see the verdict
+uv run rummikub-dev turn myplayer < turn.json
+
+# 2. Selftest: generate N random valid game states and play each one
+uv run rummikub-dev selftest myplayer -n 20 --seed 0
+# exits 0 if every case was ok or a draw; prints per-case status/elapsed/reason
+
+# 3. Play full games locally against a mix of bot difficulties
+#    (random-legal and greedy are mixed randomly per game; no cap on -g)
+uv run rummikub-dev play myplayer -g 10 --seed 0 -v
+```
+
+Without installing, `python devkit.py ...` from this folder does the same.
+
+## Notes
+
+- **Time limit is best effort locally.** The 1 s limit is always enforced by
+  wall-clock kill (works on macOS and Linux). The core cap (`max_cores`) is
+  enforced via cgroups on Linux only; on macOS it is not applied, so a player
+  that hogs CPU may get slightly more than its share locally — the server
+  enforces both.
+- **Compile once, play many.** A warm-up invocation (60 s budget, not charged
+  to any turn) runs before each game/selftest, so if your `run.sh` compiles
+  your code into `$TMPDIR`, the per-turn limit only covers actual play — same
+  as on the server.
+- Bots are just reference players (`random-legal` picks a uniformly random
+  legal move, `greedy` plays the move that leaves the lowest hand value). Their
+  source is in the engine package if you want to read it.
+
+## Protocol reference
+
+- `docs/PROTOCOL.md` in the course repo — the exact JSON you read/write.
+- `docs/RULES.md` in the course repo — the rules as implemented (stock
+  Rummikub: 106 tiles, runs 3–13, groups 3–4, joker = 30, initial meld >= 30).

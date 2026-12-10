@@ -11,6 +11,15 @@ dependencies = [
     "pyyaml",
 ]
 
+# installable from a git URL so the student dev kit can depend on just the
+# engine package (rummikub/) without the web app
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["rummikub"]
+
 [dependency-groups]
 dev = [
     "httpx>=0.29.0",

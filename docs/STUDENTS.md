@@ -28,6 +28,25 @@ bash run.sh < ../demo-input.json
 You should get one JSON document back — the minimal starter always draws:
 `{"draw": true}`.
 
+### Develop locally with the dev kit (recommended)
+
+Instead of submitting every change, use the **dev kit** (the `devkit/` folder
+from the course repo — your instructor will hand it out in the student repo).
+It runs your `run.sh` against the same engine, rules, and 1-second-per-turn
+limit the server uses:
+
+```bash
+uv sync                                  # install the engine + kit
+uv run rummikub-dev selftest myplayer -n 20 --seed 0   # random valid board states
+uv run rummikub-dev play myplayer -g 10 --seed 0       # full games vs mixed bots
+uv run rummikub-dev turn myplayer < some-turn.json     # one turn, one verdict
+```
+
+`selftest` exits non-zero if any case is invalid, times out, or errors, so it
+works as a quick CI check too. See `devkit/README.md` for details (the core
+cap is enforced on Linux only; the 1 s wall-clock limit is enforced
+everywhere). There is no cap on `--games` — play as many as you like.
+
 ## 3. Submit
 
 Log in at the course leaderboard URL with your **name + token** (issued by the
