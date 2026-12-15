@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Game lists (`/`, `/games`) were ordered oldest-first, so the leaderboard's
+  recent-games panel showed the 25 *oldest* games in chronological order.
+  `DB.games()` now returns newest first (`started_at DESC, rowid DESC`).
+
 ### Added
 
 - `PLANNING.md` §15: plan for a future `docs/ADMIN.md` (install/deploy,

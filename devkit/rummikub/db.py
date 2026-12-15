@@ -295,7 +295,7 @@ class DB:
                 params.append(tournament_id)
             if conds:
                 q += " WHERE " + " AND ".join(conds)
-            q += " ORDER BY started_at"
+            q += " ORDER BY started_at DESC, rowid DESC"  # newest first
             return self.conn.execute(q, params).fetchall()
 
     def unfinished_practice_games(self):

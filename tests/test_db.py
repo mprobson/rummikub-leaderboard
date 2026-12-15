@@ -55,6 +55,14 @@ class TestDB(unittest.TestCase):
         self.assertEqual(len(self.db.games("a")), 1)
         self.assertEqual(len(self.db.games()), 1)
 
+    def test_games_newest_first(self):
+        self.db.create_game("g1", 1, 0, ["a", "b"], "{}")
+        self.db.create_game("g2", 1, 1, ["a", "b"], "{}")
+        self.db.create_game("g3", 2, 0, ["a", "b"], "{}", tournament_id=1)
+        ids = [g["id"] for g in self.db.games()]
+        self.assertEqual(ids, ["g3", "g2", "g1"])  # reverse chronological
+        self.assertEqual([g["id"] for g in self.db.games(tournament_id=1)], ["g3"])
+
     def test_practice_games_excluded_from_standings(self):
         self.db.create_game("g1", 1, 0, ["a", "b"], "{}")
         self.db.finish_game("g1", "a", "emptied hand")
