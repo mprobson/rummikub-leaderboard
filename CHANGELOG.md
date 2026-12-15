@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Visual winner flair on the finished tournament page (`/tournaments/<id>`):
   the winner's standings row is bolded and shows a medal next to their name.
+  The live page now auto-refreshes every 1 s while a tournament runs.
 - `PLANNING.md` §15: plan for a future `docs/ADMIN.md` (install/deploy,
   config.yaml reference, admin workflows incl. rounds vs one-off tournaments,
   security/fairness, troubleshooting, maintenance). Not implemented yet.
