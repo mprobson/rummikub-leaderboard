@@ -101,6 +101,25 @@ class TournamentDBTest(unittest.TestCase):
             self.assertEqual(by["b"]["games"], 0)
             self.assertEqual(by["c"]["total"], -12)
 
+    def test_tournament_standings_uses_event_roster_before_any_game(self):
+        # the event's player roster is stored at start, so everyone appears
+        # even before their first game exists (e.g. the one sitting out
+        # game 1) — not just the players of already-created games
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            cfg = make_cfg(tmp)
+            db = DB(cfg["paths"]["database"])
+            for n in ("a", "b", "c", "d", "e"):
+                db.add_student(n, "t" + n)
+            tid = db.create_tournament("ev", 1, 4, None)
+            db.set_tournament(tid, players="a,b,c,d,e")  # what run_tournament sets
+            db.create_game("t1-g1", 1, 0, ["a", "b", "c", "d"], "{}",
+                           tournament_id=tid)  # e sits out game 1
+            st = db.tournament_standings(tid)
+            self.assertEqual([r["student_id"] for r in st],
+                             ["a", "b", "c", "d", "e"])  # all five, zeros
+            self.assertTrue(all(r["total"] == 0 and r["wins"] == 0 for r in st))
+
 
 class RunTournamentTest(unittest.TestCase):
     def test_run_tournament_tags_games_and_records_seed(self):
@@ -167,7 +186,8 @@ class WebTournamentTest(unittest.TestCase):
         r = self.client.get(f"/tournaments/{tid}")
         self.assertEqual(r.status_code, 200)
         self.assertIn("Event standings", r.text)
-        self.assertIn("Wins", r.text)  # wins column present
+        # column order: Player, Points, Games, Wins (wins last)
+        self.assertIn("<th>Player</th><th>Points</th><th>Games</th><th>Wins</th>", r.text)
         self.assertIn("t%d-g1" % tid, r.text)
         # finished tournament bolds the winner's row and adds a medal
         self.assertIn("winner-row", r.text)

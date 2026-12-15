@@ -14,11 +14,13 @@
   <p class="muted">Winner-takes-pot within this event. These points also count on the
      main <a href="/">leaderboard</a>.</p>
   <table>
-    <tr><th>Player</th><th>Wins</th><th>Points</th><th>Games</th></tr>
+    <tr><th>Player</th><th>Points</th><th>Games</th><th>Wins</th></tr>
     {% for s in standings %}
     <tr{% if s.student_id == winner %} class="winner-row"{% endif %}>
       <td>{{ s.student_id }}{% if s.student_id == winner %} 🏅{% endif %}</td>
-      <td>{{ s.wins }}</td><td>{{ s.total }}</td><td>{{ s.games }}</td></tr>
+      <td>{% if s.games == 0 %}—{% else %}{{ s.total }}{% endif %}</td>
+      <td>{% if s.games == 0 %}—{% else %}{{ s.games }}{% endif %}</td>
+      <td>{% if s.games == 0 %}—{% else %}{{ s.wins }}{% endif %}</td></tr>
     {% else %}
     <tr><td colspan="4">No games yet.</td></tr>
     {% endfor %}

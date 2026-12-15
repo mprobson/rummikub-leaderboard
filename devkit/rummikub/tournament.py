@@ -291,5 +291,6 @@ class Tournament:
         sources = {p: ("submission", path) for p, path in student_sources.items()}
         jobs = self._build_jobs(schedule, sources, rng, f"t{tournament_id}-g")
         round_no = self.db.next_round_no()
-        self.db.set_tournament(tournament_id, games_total=len(jobs), seed=seed)
+        self.db.set_tournament(tournament_id, games_total=len(jobs), seed=seed,
+                              players=",".join(sorted(student_sources)))
         return self._run_jobs(jobs, round_no, verbose, tournament_id=tournament_id)

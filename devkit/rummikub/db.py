@@ -49,7 +49,8 @@ CREATE TABLE IF NOT EXISTS tournaments(
   status TEXT NOT NULL DEFAULT 'running',
   games_total INTEGER,
   error TEXT,
-  finished_at REAL
+  finished_at REAL,
+  players TEXT
 );
 CREATE TABLE IF NOT EXISTS turns(
   id INTEGER PRIMARY KEY,
@@ -92,6 +93,9 @@ class DB:
             self.conn.execute("ALTER TABLE games ADD COLUMN is_practice INTEGER NOT NULL DEFAULT 0")
         if "tournament_id" not in cols:
             self.conn.execute("ALTER TABLE games ADD COLUMN tournament_id INTEGER")
+        tcols = {r[1] for r in self.conn.execute("PRAGMA table_info(tournaments)")}
+        if "players" not in tcols:
+            self.conn.execute("ALTER TABLE tournaments ADD COLUMN players TEXT")
         self.conn.commit()
         # migrate older databases that predate the git-history columns
         sub_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(submissions)")}
@@ -217,15 +221,22 @@ class DB:
         Every student who appears in any of the event's games is listed,
         even with 0 points/games/wins (game not finished or not played yet)."""
         with self._lock:
-            games = self.conn.execute(
-                "SELECT players FROM games WHERE tournament_id=?", (tid,)).fetchall()
+            # full roster comes from the event row (set when the event starts);
+            # fall back to deriving it from created games for older events
+            ev = self.conn.execute(
+                "SELECT players FROM tournaments WHERE id=?", (tid,)).fetchone()
             players: list[str] = []
             seen: set[str] = set()
-            for g in games:
-                for p in g["players"].split(","):
-                    if p not in seen:
-                        seen.add(p)
-                        players.append(p)
+            if ev and ev["players"]:
+                players = [p for p in ev["players"].split(",") if p]
+                seen = set(players)
+            else:
+                for g in self.conn.execute(
+                        "SELECT players FROM games WHERE tournament_id=?", (tid,)):
+                    for p in g["players"].split(","):
+                        if p not in seen:
+                            seen.add(p)
+                            players.append(p)
             student_names = {r["name"] for r in
                              self.conn.execute("SELECT name FROM students").fetchall()}
             players = [p for p in players if p in student_names]  # drop bots

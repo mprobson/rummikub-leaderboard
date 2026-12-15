@@ -37,9 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the winner's standings row is bolded and shows a medal next to their name.
   The live page now auto-refreshes every 1 s while a tournament runs.
 - Tournament event standings (`/tournaments/<id>`) gained a **Wins** column
-  and now list every player in the event even before their games finish
-  (0 wins / 0 points / 0 games); the `/tournaments` list only names a winner
-  once the event is done.
+  (last, after Games) and now list every player in the event even before
+  their games finish — the roster is stored on the event row at start, so
+  e.g. the student sitting out game 1 still appears. Players with no finished
+  games show `—` instead of 0 (clearer that they haven't played, not that they
+  scored zero). The `/tournaments` list only names a winner once the event
+  is done.
 - `PLANNING.md` §15: plan for a future `docs/ADMIN.md` (install/deploy,
   config.yaml reference, admin workflows incl. rounds vs one-off tournaments,
   security/fairness, troubleshooting, maintenance). Not implemented yet.
