@@ -71,6 +71,24 @@ class TestSchedule(unittest.TestCase):
         self.assertEqual(len(sched), 1)
         self.assertEqual(len(sched[0]), 15)  # 5 combinations x 3
 
+    def test_seeded_rng_shuffles_table_order(self):
+        import random
+        players = ["A", "B", "C", "D", "E"]
+        all_combos = {tuple(sorted(c)) for c in combinations(players, 4)}
+        s1 = schedule_round_robin(players, 4, "auto", 1, rng=random.Random(42))
+        s2 = schedule_round_robin(players, 4, "auto", 1, rng=random.Random(42))
+        s3 = schedule_round_robin(players, 4, "auto", 1, rng=random.Random(7))
+        # same seed -> identical order; different seed -> different order
+        self.assertEqual(s1, s2)
+        self.assertNotEqual(s1, s3)
+        # still all 5 full combinations, just reordered; first table isn't fixed
+        self.assertEqual({tuple(sorted(t)) for t in s1[0]}, all_combos)
+        self.assertEqual(len(s1[0]), 5)
+        self.assertNotEqual(s1[0][0], ["A", "B", "C", "D"])
+        # unseeded stays deterministic (lexicographic combinations)
+        s0 = schedule_round_robin(players, 4, "auto", 1)
+        self.assertEqual(s0[0][0], ["A", "B", "C", "D"])
+
 
 class TestTournament(unittest.TestCase):
     def setUp(self):

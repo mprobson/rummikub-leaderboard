@@ -17,7 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   meets; `games_per_round` repeats each table per round (the one-off
   tournament repeats each set `one_off.games_per_round` times). Default
   `runner.max_concurrent_games` is now 1 (one game at a time, so parallel
-  games can't interfere with each other's timing).
+  games can't interfere with each other's timing). Table order within a
+  round is now shuffled by the seed (the config `seed` for rounds, the
+  recorded event seed for tournaments), so the first game is not always the
+  first-listed players; the same seed reproduces the same order.
 
 ### Fixed
 

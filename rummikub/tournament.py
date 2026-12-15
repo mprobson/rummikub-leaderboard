@@ -18,7 +18,8 @@ from .sandbox import Limits
 
 
 def schedule_round_robin(players: list[str], table_size: int = 4,
-                         rounds="auto", games_per_round: int = 1) -> list[list[list[str]]]:
+                         rounds="auto", games_per_round: int = 1,
+                         rng: random.Random | None = None) -> list[list[list[str]]]:
     """Round-robin schedule. Returns a list of rounds; each round is a list of
     tables (lists of player ids). Tables are always FULL (table_size seats)
     whenever there are enough players — bots are only used for practice games
@@ -35,6 +36,9 @@ def schedule_round_robin(players: list[str], table_size: int = 4,
       such pass (it already covers every pair).
 
     games_per_round repeats each table that many times within its round.
+    If rng is given, the table order (and the starting rotation) is shuffled
+    with it, so the first game is not always the first-listed players; the same
+    seed always yields the same order.
     """
     n = len(players)
     if n < 2:
@@ -43,11 +47,14 @@ def schedule_round_robin(players: list[str], table_size: int = 4,
     max_rounds = n if rounds == "auto" else int(rounds)
 
     if n % table_size != 0:
-        # uneven roster: all full-table combinations per round
-        tables = [list(c) for c in combinations(players, table_size)]
+        # uneven roster: all full-table combinations per round, shuffled per round
+        combos = [list(c) for c in combinations(players, table_size)]
         schedule: list[list[list[str]]] = []
         r = 0
         while r < max_rounds:
+            tables = [list(c) for c in combos]
+            if rng is not None:
+                rng.shuffle(tables)
             schedule.append([t for t in tables for _ in range(games_per_round)])
             r += 1
             if rounds == "auto":
@@ -56,6 +63,8 @@ def schedule_round_robin(players: list[str], table_size: int = 4,
 
     all_pairs = {frozenset(p) for p in combinations(players, 2)}
     rotation = list(players)
+    if rng is not None:
+        rng.shuffle(rotation)
     if (n - 1) % 2 == 0:
         rotation.append(None)  # bye dummy
     m = len(rotation)
@@ -66,6 +75,8 @@ def schedule_round_robin(players: list[str], table_size: int = 4,
         chunks = [rotation[i:i + table_size] for i in range(0, m, table_size)]
         tables = [[p for p in chunk if p is not None] for chunk in chunks]
         tables = [t for t in tables if t]
+        if rng is not None:
+            rng.shuffle(tables)
         schedule.append([t for t in tables for _ in range(games_per_round)])
         for t in tables:
             covered |= {frozenset(p) for p in combinations(t, 2)}
@@ -237,11 +248,11 @@ class Tournament:
         table_size = int(tcfg.get("table_size", 4))
         rounds = tcfg.get("rounds", 1)
         gpr = int(tcfg.get("games_per_round", 1))
+        rng = random.Random(self.cfg.get("seed"))
         if len(players) == 1:
             schedule = [[list(players)]]  # lone student: one table, a bot fills the empty seat
         else:
-            schedule = schedule_round_robin(players, table_size, rounds, gpr)
-        rng = random.Random(self.cfg.get("seed"))
+            schedule = schedule_round_robin(players, table_size, rounds, gpr, rng=rng)
         sources = {p: ("submission", path) for p, path in student_sources.items()}
         jobs = self._build_jobs(schedule, sources, rng, f"r{round_no}-g")
         return self._run_jobs(jobs, round_no, verbose)
@@ -270,11 +281,11 @@ class Tournament:
         players = sorted(student_sources)
         if not players:
             raise ValueError("no players")
+        rng = random.Random(seed)
         if len(players) == 1:
             schedule = [[list(players)]]
         else:
-            schedule = schedule_round_robin(players, ts, "auto", gpr)
-        rng = random.Random(seed)
+            schedule = schedule_round_robin(players, ts, "auto", gpr, rng=rng)
         sources = {p: ("submission", path) for p, path in student_sources.items()}
         jobs = self._build_jobs(schedule, sources, rng, f"t{tournament_id}-g")
         round_no = self.db.next_round_no()
