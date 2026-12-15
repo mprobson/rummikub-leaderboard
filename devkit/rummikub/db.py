@@ -213,16 +213,39 @@ class DB:
 
     def tournament_standings(self, tid: int):
         """Standings within one one-off event only (same winner-takes-pot
-        points as the main leaderboard, which counts these games too)."""
+        points as the main leaderboard, which counts these games too).
+        Every student who appears in any of the event's games is listed,
+        even with 0 points/games/wins (game not finished or not played yet)."""
         with self._lock:
-            return self.conn.execute(
-                """SELECT s.student_id, SUM(s.points) AS total, COUNT(*) AS games
+            games = self.conn.execute(
+                "SELECT players FROM games WHERE tournament_id=?", (tid,)).fetchall()
+            players: list[str] = []
+            seen: set[str] = set()
+            for g in games:
+                for p in g["players"].split(","):
+                    if p not in seen:
+                        seen.add(p)
+                        players.append(p)
+            student_names = {r["name"] for r in
+                             self.conn.execute("SELECT name FROM students").fetchall()}
+            players = [p for p in players if p in student_names]  # drop bots
+            rows = self.conn.execute(
+                """SELECT s.student_id, SUM(s.points) AS total, COUNT(*) AS games,
+                          SUM(CASE WHEN g.winner = s.student_id THEN 1 ELSE 0 END) AS wins
                    FROM scores s
                    JOIN games g ON g.id = s.game_id AND g.tournament_id = ?
                    JOIN students st ON st.name = s.student_id
-                   GROUP BY s.student_id ORDER BY total DESC, s.student_id""",
+                   GROUP BY s.student_id""",
                 (tid,),
             ).fetchall()
+            by_student = {r["student_id"]: dict(r) for r in rows}
+            out = [by_student.get(p) or {"student_id": p, "total": 0, "games": 0, "wins": 0}
+                   for p in players]
+            for r in rows:  # any scored student not seen in games (defensive)
+                if r["student_id"] not in seen:
+                    out.append(dict(r))
+            out.sort(key=lambda r: (-r["total"], r["student_id"]))
+            return out
 
     # --- games / turns / scores -------------------------------------------
     def create_game(self, game_id: str, round_no: int, table_no: int, players: list,

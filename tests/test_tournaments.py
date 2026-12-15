@@ -69,10 +69,37 @@ class TournamentDBTest(unittest.TestCase):
             db.add_scores("t1-g1", 1, {"a": 10})
             db.add_scores("r1-g1", 1, {"b": 5})
             st = db.tournament_standings(tid)
-            self.assertEqual([(r["student_id"], r["total"]) for r in st], [("a", 10)])
-            # main standings see both (both games are non-practice)
+            # a has the event score; b is in the event's game so listed with 0
+            self.assertEqual([(r["student_id"], r["total"]) for r in st],
+                             [("a", 10), ("b", 0)])
+            # main standings still see both games (both non-practice)
             totals = {r["student_id"]: r["total"] for r in db.standings()}
             self.assertEqual(totals, {"a": 10, "b": 5})
+
+    def test_tournament_standings_lists_all_players_with_wins(self):
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            cfg = make_cfg(tmp)
+            db = DB(cfg["paths"]["database"])
+            db.add_student("a", "ta")
+            db.add_student("b", "tb")
+            db.add_student("c", "tc")
+            tid = db.create_tournament("ev", 1, 2, None)
+            # one unfinished game (a,b), one finished game (a,c)
+            db.create_game("t1-g1", 1, 0, ["a", "b"], "{}", tournament_id=tid)
+            db.create_game("t1-g2", 1, 1, ["a", "c"], "{}", tournament_id=tid)
+            db.finish_game("t1-g2", "a", "emptied hand")
+            db.add_scores("t1-g2", 1, {"a": 12, "c": -12})
+            st = db.tournament_standings(tid)
+            # all three players listed, even b whose game hasn't finished
+            self.assertEqual([r["student_id"] for r in st], ["a", "b", "c"])
+            by = {r["student_id"]: r for r in st}
+            self.assertEqual(by["a"]["wins"], 1)
+            self.assertEqual(by["a"]["total"], 12)
+            self.assertEqual(by["b"]["wins"], 0)
+            self.assertEqual(by["b"]["total"], 0)
+            self.assertEqual(by["b"]["games"], 0)
+            self.assertEqual(by["c"]["total"], -12)
 
 
 class RunTournamentTest(unittest.TestCase):
@@ -140,6 +167,7 @@ class WebTournamentTest(unittest.TestCase):
         r = self.client.get(f"/tournaments/{tid}")
         self.assertEqual(r.status_code, 200)
         self.assertIn("Event standings", r.text)
+        self.assertIn("Wins", r.text)  # wins column present
         self.assertIn("t%d-g1" % tid, r.text)
         # finished tournament bolds the winner's row and adds a medal
         self.assertIn("winner-row", r.text)
