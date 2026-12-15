@@ -45,6 +45,32 @@ class TestSchedule(unittest.TestCase):
             for table in rnd:
                 self.assertTrue(2 <= len(table) <= 4)
 
+    def test_uneven_roster_uses_all_full_combinations(self):
+        # 5 students at table size 4: every table full, each sits out once
+        players = ["A", "B", "C", "D", "E"]
+        sched = schedule_round_robin(players, table_size=4, rounds="auto")
+        self.assertEqual(len(sched), 1)  # one pass covers every pair
+        tables = sorted(tuple(sorted(t)) for t in sched[0])
+        self.assertEqual(tables, [
+            ("A", "B", "C", "D"), ("A", "B", "C", "E"), ("A", "B", "D", "E"),
+            ("A", "C", "D", "E"), ("B", "C", "D", "E"),
+        ])
+        for t in sched[0]:
+            self.assertEqual(len(t), 4)  # no partial tables, no bots
+
+    def test_even_roster_rotates_full_tables(self):
+        sched = schedule_round_robin([f"p{i}" for i in range(8)], 4, rounds="auto")
+        for rnd in sched:
+            self.assertEqual(len(rnd), 2)  # two full tables per round
+            for t in rnd:
+                self.assertEqual(len(t), 4)
+
+    def test_games_per_round_repeats_each_table(self):
+        sched = schedule_round_robin(["A", "B", "C", "D", "E"], 4, rounds=1,
+                                     games_per_round=3)
+        self.assertEqual(len(sched), 1)
+        self.assertEqual(len(sched[0]), 15)  # 5 combinations x 3
+
 
 class TestTournament(unittest.TestCase):
     def setUp(self):
@@ -176,6 +202,15 @@ class TestTournament(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(len(results[0].players), 2)  # student + bot fill
         self.assertIn("solo", results[0].scores)
+
+    def test_run_round_five_students_no_bots(self):
+        t, db = self.make_tournament("per-turn")
+        sources = {f"s{i}": str(ROOT / "examples" / "python") for i in range(5)}
+        results = t.run_round(1, sources)
+        self.assertEqual(len(results), 5)  # C(5,4) full tables, one game each
+        for res in results:
+            self.assertEqual(len(res.players), 4)
+            self.assertFalse(any(p.startswith("bot-") for p in res.players))
 
 
 if __name__ == "__main__":

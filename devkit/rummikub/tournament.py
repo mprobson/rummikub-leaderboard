@@ -19,26 +19,48 @@ from .sandbox import Limits
 
 def schedule_round_robin(players: list[str], table_size: int = 4,
                          rounds="auto", games_per_round: int = 1) -> list[list[list[str]]]:
-    """Circle-method schedule. Returns a list of rounds; each round is a list of
-    tables (lists of player ids; a lone leftover is a bye — the tournament fills
-    it with a bot). With rounds="auto", rotate until every pair of players has
-    shared a table at least once.
+    """Round-robin schedule. Returns a list of rounds; each round is a list of
+    tables (lists of player ids). Tables are always FULL (table_size seats)
+    whenever there are enough players — bots are only used for practice games
+    or when a single student is left alone:
 
-    A bye dummy is added when the rotating cycle would be even-length: in an
-    even cycle, "opposite" pairs can never land in the same table window, so
-    without the dummy some pairs would never meet.
+    - roster divides evenly (n % table_size == 0): circle method, each round
+      is n/table_size full tables, rotating until every pair has shared a table
+      (rounds="auto") or for the explicit number of rounds. A bye dummy is added
+      when the cycle length would be even, so "opposite" pairs can meet.
+    - roster doesn't divide evenly (n % table_size != 0): each round is every
+      combination of table_size players — e.g. 5 students at table size 4
+      gives ABCD, ABCE, ABDE, ACDE, BCDE — so everyone sits out the same
+      number of games and every table is full. rounds="auto" stops after one
+      such pass (it already covers every pair).
+
+    games_per_round repeats each table that many times within its round.
     """
     n = len(players)
     if n < 2:
         return []
+    table_size = min(table_size, n)
+    max_rounds = n if rounds == "auto" else int(rounds)
+
+    if n % table_size != 0:
+        # uneven roster: all full-table combinations per round
+        tables = [list(c) for c in combinations(players, table_size)]
+        schedule: list[list[list[str]]] = []
+        r = 0
+        while r < max_rounds:
+            schedule.append([t for t in tables for _ in range(games_per_round)])
+            r += 1
+            if rounds == "auto":
+                break  # one pass of all combinations covers every pair already
+        return schedule
+
     all_pairs = {frozenset(p) for p in combinations(players, 2)}
     rotation = list(players)
     if (n - 1) % 2 == 0:
         rotation.append(None)  # bye dummy
     m = len(rotation)
     covered: set = set()
-    schedule: list[list[list[str]]] = []
-    max_rounds = m if rounds == "auto" else int(rounds)
+    schedule = []
     r = 0
     while r < max_rounds:
         chunks = [rotation[i:i + table_size] for i in range(0, m, table_size)]

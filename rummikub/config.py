@@ -12,7 +12,7 @@ DEFAULTS = {
         "max_processes": 64,
     },
     "submission": {"entrypoint": ["bash", "run.sh"], "auto_wrap_single_python_file": True},
-    "runner": {"mode": "per-turn", "max_concurrent_games": 4, "suspend_between_turns": True},
+    "runner": {"mode": "per-turn", "max_concurrent_games": 1, "suspend_between_turns": True},
     "tournament": {
         "format": "round-robin",
         "table_size": 4,

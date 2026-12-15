@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Scheduling fills tables with students, never bots** (bots remain only for
+  practice games or a lone student's table). When the roster doesn't divide
+  evenly by `table_size`, each round is now every full-table combination —
+  5 students at table size 4 play ABCD, ABCE, ABDE, ACDE, BCDE — instead of
+  circle-method chunks with a bot-padded leftover table. Even rosters still use
+  circle rotation with full tables. `rounds="auto"` still guarantees every pair
+  meets; `games_per_round` repeats each table per round (the one-off
+  tournament repeats each set `one_off.games_per_round` times). Default
+  `runner.max_concurrent_games` is now 1 (one game at a time, so parallel
+  games can't interfere with each other's timing).
+
 ### Fixed
 
 - Game lists (`/`, `/games`) were ordered oldest-first, so the leaderboard's

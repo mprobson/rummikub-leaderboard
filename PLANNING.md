@@ -343,6 +343,16 @@ rummikub-leaderboard/
    seed recorded on the event); the form/CLI override per run. Event games
    are tagged (`games.tournament_id`, ids `t<id>-g<n>`) and count toward the
    main standings (not practice). Resolved.
+11. **Scheduling:** tables are always filled with students — when the roster
+   doesn't divide by `table_size`, each round is all full-table combinations
+   (5 students @ 4 → ABCD, ABCE, ABDE, ACDE, BCDE); even rosters use circle
+   rotation with full tables; `rounds="auto"` = every pair meets at least
+   once. Bots only fill practice games or a lone student's table (padded to 2).
+   Regular rounds vs one-off tournaments differ only in repetition: each
+   table is repeated `games_per_round` times per round (`one_off.games_per_round`
+   for tournaments). `runner.max_concurrent_games` default is 1 — launch one
+   game at a time so parallel games can't interfere with each other's timing.
+   Resolved.
 
 Tunables you plan to tweak later: `time_limit_seconds` (start 1.0), `max_cores`
 (start 8), and the games-per-round / rounds counts.
