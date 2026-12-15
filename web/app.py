@@ -256,7 +256,11 @@ def create_app(cfg: dict) -> FastAPI:
     # --- one-off tournaments (public results; games count on the leaderboard) -
     @app.get("/tournaments", response_class=HTMLResponse)
     async def tournaments_list(request: Request):
-        events = [(e, db.tournament_standings(e["id"])) for e in db.list_tournaments()]
+        events = []
+        for e in db.list_tournaments():
+            st = db.tournament_standings(e["id"])
+            winner = st[0]["student_id"] if (e["status"] == "done" and st) else None
+            events.append((e, st, winner))
         return page(request, "tournaments.html", events=events)
 
     @app.get("/tournaments/{tid}", response_class=HTMLResponse)
@@ -266,8 +270,10 @@ def create_app(cfg: dict) -> FastAPI:
             raise HTTPException(404, "no such tournament")
         games = db.games(tournament_id=tid)
         done = sum(1 for g in games if g["finished_at"])
+        standings = db.tournament_standings(tid)
+        winner = standings[0]["student_id"] if (ev["status"] == "done" and standings) else None
         return page(request, "tournament.html", ev=ev, games=games, done=done,
-                    standings=db.tournament_standings(tid))
+                    standings=standings, winner=winner)
 
     @app.get("/games/{game_id}", response_class=HTMLResponse)
     async def game_detail(request: Request, game_id: str):

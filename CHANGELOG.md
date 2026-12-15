@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Visual winner flair on tournament pages: a finished tournament shows a
+  gold "Winner: <name>" banner on `/tournaments/<id>`, the top standings row
+  is highlighted with a `winner` badge, and `/tournaments` marks each
+  finished event's winner with a badge (pure CSS, no images).
 - `PLANNING.md` §15: plan for a future `docs/ADMIN.md` (install/deploy,
   config.yaml reference, admin workflows incl. rounds vs one-off tournaments,
   security/fairness, troubleshooting, maintenance). Not implemented yet.
