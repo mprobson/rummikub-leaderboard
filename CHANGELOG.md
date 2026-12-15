@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PLANNING.md` §15: plan for a future `docs/ADMIN.md` (install/deploy,
+  config.yaml reference, admin workflows incl. rounds vs one-off tournaments,
+  security/fairness, troubleshooting, maintenance). Not implemented yet.
+
 - **One-off tournaments** (admin + CLI): `POST /admin/tournaments/run` (admin
   page form; blanks use the new `tournament.one_off` config defaults —
   `games_per_round: 3`, `table_size: 4`, `seed: null`) starts a full

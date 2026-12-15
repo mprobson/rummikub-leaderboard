@@ -486,3 +486,36 @@ repos dir owned by the service user, all history read-only over HTTP.
 - Note field on web upload: free text, capped at ~200 chars.
 - Diff view: side-by-side vs unified — start unified (simpler, no JS).
 - Keep every version forever (class scale: yes).
+
+## 15. Future work: admin documentation (NOT started — plan only)
+
+**Goal:** a `docs/ADMIN.md` (linked from README) so whoever runs the server
+(instructor or TA) can configure, set up, and operate it without reading code.
+
+Proposed contents:
+
+1. **Install & deploy** — prerequisites (Python >= 3.11, uv, git, Linux for
+   hard cgroup limits), `uv sync --locked`, systemd + nginx + certbot via
+   `deploy/README.md`, the `/etc/rummikub-leaderboard.env` admin token, writable
+   `data/`, `submissions/`, `repos/` dirs.
+2. **config.yaml reference** — every key with default and meaning: `limits`
+   (time limit, cores, memory, processes), `runner` (per-turn vs persistent,
+   warm-up, suspend-between-turns, concurrency), `submission` (entrypoint, smoke
+   test, zip rules), `tournament` (table size, rounds/games_per_round, seating
+   shuffle, penalty semantics, `max_turns`, and the `one_off` subsection),
+   `web`, `paths`. When to change what; what is safe mid-course vs not.
+3. **Day-to-day admin workflows** — add students / issue tokens; submissions
+   (upload rules, smoke test, history + diffs, `tools/backfill_history.py`);
+   practice games; running **rounds** vs one-off **tournaments** (when to use
+   which; the admin form vs `cli tournament`; seeds and replay; where results
+   appear: `/tournaments`, `/games`, leaderboard); interpreting a replay
+   (turn statuses ok/draw/invalid/timeout/error, elapsed ms, penalty = 1 tile).
+4. **Security & fairness notes** — admin token handling, session cookies,
+   upload validation/traversal, sandbox limits and what is best-effort on macOS,
+   per-game scratch + warm-up rationale.
+5. **Troubleshooting** — startup warnings (git missing, repos/ not writable),
+   where logs live, common failure modes (timeout vs invalid vs error and what
+   each costs), DB locations, backups of `data/leaderboard.db` + `repos/`.
+6. **Maintenance** — release/changelog process (§13), `tools/sync_devkit.py`,
+   running the test suite, upgrading (`git pull --ff-only`, `uv sync --locked`,
+   restart service, DB auto-migrations).
