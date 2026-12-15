@@ -21,7 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in `/games`, filterable with `?tournament=N`) and are **not** practice
   games, so they count toward the main leaderboard standings. A null seed
   becomes a fresh random seed recorded on the event for replay. DB
-  auto-migrates old databases (new table + column).
+  auto-migrates old databases (new table + column). Student-facing docs:
+  `docs/STUDENTS.md` §4 mentions the Tournaments page; `config.yaml` documents
+  the `one_off` section inline.
 
 ### Changed
 

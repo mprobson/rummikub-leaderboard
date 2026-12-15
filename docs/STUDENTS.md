@@ -98,6 +98,11 @@ The instructor runs tournament **rounds** (round-robin: you play everyone). Afte
 a round, check the **Leaderboard** for scores and **Games** → replay to inspect
 every turn of every game — your move, its legality, and how long it took.
 
+The instructor may also run a one-off full **Tournament** (everyone plays
+everyone, several games per pairing): watch **Tournaments** for live progress
+and final standings. Tournament games count toward the Leaderboard like any
+other round.
+
 ## Rules of the game (enforced server-side)
 
 Full explainer with worked examples: **[docs/RULES.md](RULES.md)** — how melding
