@@ -17,6 +17,31 @@
 </div>
 
 <div class="card">
+  <h2>Run a one-off tournament</h2>
+  <p>Full round-robin with all active submissions (everyone plays everyone).
+     You land on the live results page. Games count toward the leaderboard.
+     Blanks use the <code>tournament.one_off</code> defaults from config.yaml
+     (currently {{ tcfg.one_off.games_per_round }} games/pairing, table {{ tcfg.one_off.table_size }},
+     seed {{ tcfg.one_off.seed if tcfg.one_off.seed is not none else "random" }}).</p>
+  <form method="post" action="/admin/tournaments/run">
+    <p><input type="text" name="label" placeholder="label (optional)">
+       games/pairing <input type="text" name="games_per_round" size="3" placeholder="{{ tcfg.one_off.games_per_round }}">
+       table size <input type="text" name="table_size" size="2" placeholder="{{ tcfg.one_off.table_size }}">
+       seed <input type="text" name="seed" size="8" placeholder="random">
+       <button type="submit">Run tournament</button></p>
+  </form>
+  <table>
+    <tr><th>#</th><th>Label</th><th>Status</th><th></th></tr>
+    {% for e in events %}
+    <tr><td>{{ e.id }}</td><td>{{ e.label }}</td><td>{{ e.status }}</td>
+        <td><a href="/tournaments/{{ e.id }}">results</a></td></tr>
+    {% else %}
+    <tr><td colspan="4">No tournaments yet.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
   <h2>Run a round</h2>
   <form method="post" action="/admin/rounds/run"><button type="submit">Run next round</button></form>
   <table>

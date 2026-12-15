@@ -335,6 +335,14 @@ rummikub-leaderboard/
    are best-effort locally: 1 s wall-clock kill everywhere, core cap via
    cgroups on Linux only. Bot code is not obscured (repo is public anyway).
    Resolved.
+10. **One-off tournaments:** admin page form (`POST /admin/tournaments/run`)
+   starts a full round-robin event in the background and redirects to the
+   live public results page `/tournaments/<id>`; `/tournaments` lists all
+   events. `cli tournament` mirrors it. Defaults come from
+   `tournament.one_off` in config.yaml (games_per_round 3, table 4, random
+   seed recorded on the event); the form/CLI override per run. Event games
+   are tagged (`games.tournament_id`, ids `t<id>-g<n>`) and count toward the
+   main standings (not practice). Resolved.
 
 Tunables you plan to tweak later: `time_limit_seconds` (start 1.0), `max_cores`
 (start 8), and the games-per-round / rounds counts.

@@ -3,6 +3,7 @@
     python -m rummikub.cli add-student alice
     python -m rummikub.cli submit alice <token> path/to/submission.zip|player.py
     python -m rummikub.cli run-round [--round N] [-v]
+    python -m rummikub.cli tournament [-g N] [--table-size N] [--seed S] [-v]
     python -m rummikub.cli standings
     python -m rummikub.cli games [alice]
     python -m rummikub.cli show-game r1-g1
@@ -137,6 +138,39 @@ def cmd_practice(args):
     print(f"practice game {res.game_id}: winner={res.winner} ({res.end_reason}) scores={res.scores}")
 
 
+def cmd_tournament(args):
+    """One-off full round-robin event with all active submissions. Games are
+    tagged with the tournament id and count toward the main standings; results
+    are also visible at /tournaments/<id> on the web app."""
+    import time as _time
+    cfg = load_config(args.config)
+    db = _db(cfg)
+    rows = db.students_with_active_submissions()
+    if not rows:
+        sys.exit("no active submissions — add students and submit code first (or try `demo`)")
+    subs_dir = Path(cfg["paths"]["submissions_dir"])
+    sources = {r["name"]: str(subs_dir / str(r["student_id"]) / str(r["submission_id"])) for r in rows}
+    oo = cfg["tournament"].get("one_off") or {}
+    gpr = args.games_per_pairing or int(oo.get("games_per_round",
+                                                 cfg["tournament"].get("games_per_round", 1)))
+    ts = args.table_size or int(oo.get("table_size", cfg["tournament"].get("table_size", 4)))
+    seed = args.seed if args.seed is not None else oo.get("seed")
+    label = args.label or _time.strftime("Tournament %Y-%m-%d %H:%M")
+    tid = db.create_tournament(label, gpr, ts, seed)
+    print(f"tournament #{tid} ({label}): players={', '.join(sorted(sources))}, "
+          f"{gpr} game(s)/pairing, table size {ts}, seed={seed if seed is not None else '(random)'}")
+    results = Tournament(cfg, db).run_tournament(
+        tid, sources, games_per_round=gpr, table_size=ts, seed=seed, verbose=args.verbose)
+    db.set_tournament(tid, status="done", finished_at=_time.time())
+    print(f"\ntournament #{tid} complete: {len(results)} game(s)")
+    for res in results:
+        print(f"  {res.game_id}: winner={res.winner} scores={res.scores}")
+    print("\nevent standings:")
+    for r in db.tournament_standings(tid):
+        print(f"  {r['student_id']:<20} {r['total']:>8} pts  ({r['games']} games)")
+    print("(these points also count on the main leaderboard; see /tournaments/%d)" % tid)
+
+
 def cmd_standings(args):
     cfg = load_config(args.config)
     db = _db(cfg)
@@ -223,6 +257,19 @@ def main(argv=None):
     p.add_argument("--round", type=int, default=1)
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(fn=cmd_run_round)
+
+    p = sub.add_parser("tournament",
+                       help="run a one-off full round-robin tournament with all active "
+                            "submissions (counts toward the leaderboard; see /tournaments)")
+    p.add_argument("--label", default="", help="event label (default: timestamped)")
+    p.add_argument("-g", "--games-per-pairing", type=int, default=None,
+                   help="games per pairing (default: tournament.one_off.games_per_round)")
+    p.add_argument("--table-size", type=int, default=None,
+                   help="table size (default: tournament.one_off.table_size)")
+    p.add_argument("--seed", type=int, default=None,
+                   help="seed (default: tournament.one_off.seed; null = random, recorded)")
+    p.add_argument("-v", "--verbose", action="store_true")
+    p.set_defaults(fn=cmd_tournament)
 
     p = sub.add_parser("standings", help="print the leaderboard")
     p.set_defaults(fn=cmd_standings)

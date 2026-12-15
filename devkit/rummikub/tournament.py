@@ -98,7 +98,7 @@ class Tournament:
 
     def play_game(self, game_id: str, player_ids: list[str], sources: dict, *,
                   round_no: int, table_no: int, seed: int, verbose: bool = False,
-                  practice: bool = False) -> GameResult:
+                  practice: bool = False, tournament_id: int | None = None) -> GameResult:
         if practice:
             round_no = 0  # practice games live outside the round numbering
         order = list(player_ids)
@@ -119,7 +119,7 @@ class Tournament:
         for p, r in runners.items():
             r.begin_game(game_id=game_id, players=game.players_view(), seed=seed)
         self.db.create_game(game_id, round_no, table_no, list(game.players), json.dumps(self.cfg),
-                            is_practice=practice)
+                            is_practice=practice, tournament_id=tournament_id)
         # In persistent mode, optionally freeze every player except the one
         # whose turn it is, so no one can compute during opponents' turns.
         suspend = self.mode == "persistent" and bool(
@@ -185,6 +185,27 @@ class Tournament:
         return self.play_game(game_id, table, sources, round_no=0, table_no=0,
                               seed=rng.randrange(2**31), verbose=verbose, practice=True)
 
+    def _run_jobs(self, jobs, round_no: int, verbose: bool,
+                  tournament_id: int | None = None) -> list[GameResult]:
+        def run(j):
+            gid, tbl, src, ti, sd = j
+            return self.play_game(gid, tbl, src, round_no=round_no, table_no=ti, seed=sd,
+                                  verbose=verbose, tournament_id=tournament_id)
+        if self.max_workers > 1:
+            with ThreadPoolExecutor(max_workers=self.max_workers) as ex:
+                return list(ex.map(run, jobs))
+        return [run(j) for j in jobs]
+
+    def _build_jobs(self, schedule, sources, rng, id_prefix: str):
+        jobs = []
+        gi = 0
+        for tables in schedule:
+            for ti, table in enumerate(tables):
+                gi += 1
+                table, table_sources = self._with_bots(table, sources, rng)
+                jobs.append((f"{id_prefix}{gi}", table, table_sources, ti, rng.randrange(2**31)))
+        return jobs
+
     def run_round(self, round_no: int, student_sources: dict[str, str], verbose: bool = False) -> list[GameResult]:
         """student_sources: player name -> submission directory."""
         tcfg = self.cfg["tournament"]
@@ -200,18 +221,40 @@ class Tournament:
             schedule = schedule_round_robin(players, table_size, rounds, gpr)
         rng = random.Random(self.cfg.get("seed"))
         sources = {p: ("submission", path) for p, path in student_sources.items()}
-        jobs = []
-        gi = 0
-        for tables in schedule:
-            for ti, table in enumerate(tables):
-                gi += 1
-                game_id = f"r{round_no}-g{gi}"
-                table, table_sources = self._with_bots(table, sources, rng)
-                jobs.append((game_id, table, table_sources, round_no, ti, rng.randrange(2**31)))
-        if self.max_workers > 1:
-            with ThreadPoolExecutor(max_workers=self.max_workers) as ex:
-                results = list(ex.map(lambda j: self.play_game(*j[:3], round_no=j[3], table_no=j[4], seed=j[5], verbose=verbose), jobs))
+        jobs = self._build_jobs(schedule, sources, rng, f"r{round_no}-g")
+        return self._run_jobs(jobs, round_no, verbose)
+
+    def run_tournament(self, tournament_id: int, student_sources: dict[str, str], *,
+                       games_per_round: int | None = None, table_size: int | None = None,
+                       seed: int | None = None, verbose: bool = False) -> list[GameResult]:
+        """One-off full round-robin event (rounds="auto": everyone plays everyone).
+
+        Games are tagged with tournament_id and use the t<id>-g<n> id
+        namespace; they are NOT practice games, so they count toward the main
+        standings. Unset games_per_round/table_size/seed fall back to
+        tournament.one_off in the config, then to the regular tournament
+        settings; a null seed becomes a fresh random seed, recorded on the event.
+        """
+        tcfg = self.cfg["tournament"]
+        oo = tcfg.get("one_off") or {}
+        gpr = int(games_per_round if games_per_round is not None
+                  else oo.get("games_per_round", tcfg.get("games_per_round", 1)))
+        ts = int(table_size if table_size is not None
+                 else oo.get("table_size", tcfg.get("table_size", 4)))
+        if seed is None:
+            seed = oo.get("seed")
+        if seed is None:
+            seed = random.SystemRandom().randrange(2**31)
+        players = sorted(student_sources)
+        if not players:
+            raise ValueError("no players")
+        if len(players) == 1:
+            schedule = [[list(players)]]
         else:
-            results = [self.play_game(gid, tbl, src, round_no=rn, table_no=ti, seed=sd, verbose=verbose)
-                       for gid, tbl, src, rn, ti, sd in jobs]
-        return results
+            schedule = schedule_round_robin(players, ts, "auto", gpr)
+        rng = random.Random(seed)
+        sources = {p: ("submission", path) for p, path in student_sources.items()}
+        jobs = self._build_jobs(schedule, sources, rng, f"t{tournament_id}-g")
+        round_no = self.db.next_round_no()
+        self.db.set_tournament(tournament_id, games_total=len(jobs), seed=seed)
+        return self._run_jobs(jobs, round_no, verbose, tournament_id=tournament_id)

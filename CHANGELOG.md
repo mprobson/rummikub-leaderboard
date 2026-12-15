@@ -6,6 +6,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **One-off tournaments** (admin + CLI): `POST /admin/tournaments/run` (admin
+  page form; blanks use the new `tournament.one_off` config defaults —
+  `games_per_round: 3`, `table_size: 4`, `seed: null`) starts a full
+  round-robin event (everyone plays everyone) in a background job and
+  redirects to its **live results page** `/tournaments/<id>` (auto-refreshes
+  while running; shows progress, per-game results with replays, and the event
+  standings). Public `/tournaments` lists all past events with their winner.
+  `cli tournament [--label L] [-g N] [--table-size N] [--seed S] [-v]` does
+  the same from the shell. Events live in a new `tournaments` table; their
+  games are tagged via `games.tournament_id` (id namespace `t<id>-g<n>`, badge
+  in `/games`, filterable with `?tournament=N`) and are **not** practice
+  games, so they count toward the main leaderboard standings. A null seed
+  becomes a fresh random seed recorded on the event for replay. DB
+  auto-migrates old databases (new table + column).
+
 ### Changed
 
 - Dev kit UX: the `player` argument now defaults to `myplayer/` when present

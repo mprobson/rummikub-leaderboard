@@ -36,7 +36,20 @@ CREATE TABLE IF NOT EXISTS games(
   winner TEXT,
   end_reason TEXT,
   config_snapshot TEXT,
-  is_practice INTEGER NOT NULL DEFAULT 0
+  is_practice INTEGER NOT NULL DEFAULT 0,
+  tournament_id INTEGER REFERENCES tournaments(id)
+);
+CREATE TABLE IF NOT EXISTS tournaments(
+  id INTEGER PRIMARY KEY,
+  label TEXT NOT NULL,
+  created_at REAL NOT NULL,
+  games_per_round INTEGER NOT NULL,
+  table_size INTEGER NOT NULL,
+  seed INTEGER,
+  status TEXT NOT NULL DEFAULT 'running',
+  games_total INTEGER,
+  error TEXT,
+  finished_at REAL
 );
 CREATE TABLE IF NOT EXISTS turns(
   id INTEGER PRIMARY KEY,
@@ -73,11 +86,13 @@ class DB:
         self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
-        # migrate older databases that predate the is_practice column
+        # migrate older databases that predate the is_practice / tournament_id columns
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(games)")}
         if "is_practice" not in cols:
             self.conn.execute("ALTER TABLE games ADD COLUMN is_practice INTEGER NOT NULL DEFAULT 0")
-            self.conn.commit()
+        if "tournament_id" not in cols:
+            self.conn.execute("ALTER TABLE games ADD COLUMN tournament_id INTEGER")
+        self.conn.commit()
         # migrate older databases that predate the git-history columns
         sub_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(submissions)")}
         for col, decl in (("git_commit", "TEXT"), ("source", "TEXT NOT NULL DEFAULT 'web'"),
@@ -168,15 +183,57 @@ class DB:
                      ON sub.student_id=s.id AND sub.is_active=1 ORDER BY s.name"""
             ).fetchall()
 
+    # --- tournaments (one-off events) --------------------------------------
+    def create_tournament(self, label: str, games_per_round: int, table_size: int,
+                          seed: int | None = None) -> int:
+        with self._lock:
+            cur = self.conn.execute(
+                "INSERT INTO tournaments(label, created_at, games_per_round, table_size, seed, status)"
+                " VALUES (?,?,?,?,?, 'running')",
+                (label, time.time(), int(games_per_round), int(table_size), seed),
+            )
+            self.conn.commit()
+            return cur.lastrowid
+
+    def set_tournament(self, tid: int, **fields):
+        with self._lock:
+            cols = ", ".join(f"{k}=?" for k in fields)
+            self.conn.execute(f"UPDATE tournaments SET {cols} WHERE id=?",
+                              (*fields.values(), tid))
+            self.conn.commit()
+
+    def get_tournament(self, tid: int):
+        with self._lock:
+            return self.conn.execute("SELECT * FROM tournaments WHERE id=?", (tid,)).fetchone()
+
+    def list_tournaments(self, limit: int = 50):
+        with self._lock:
+            return self.conn.execute(
+                "SELECT * FROM tournaments ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+
+    def tournament_standings(self, tid: int):
+        """Standings within one one-off event only (same winner-takes-pot
+        points as the main leaderboard, which counts these games too)."""
+        with self._lock:
+            return self.conn.execute(
+                """SELECT s.student_id, SUM(s.points) AS total, COUNT(*) AS games
+                   FROM scores s
+                   JOIN games g ON g.id = s.game_id AND g.tournament_id = ?
+                   JOIN students st ON st.name = s.student_id
+                   GROUP BY s.student_id ORDER BY total DESC, s.student_id""",
+                (tid,),
+            ).fetchall()
+
     # --- games / turns / scores -------------------------------------------
     def create_game(self, game_id: str, round_no: int, table_no: int, players: list,
-                    config_snapshot: str, is_practice: bool = False):
+                    config_snapshot: str, is_practice: bool = False,
+                    tournament_id: int | None = None):
         with self._lock:
             self.conn.execute(
-                "INSERT INTO games(id, round, table_no, players, started_at, config_snapshot, is_practice)"
-                " VALUES (?,?,?,?,?,?,?)",
+                "INSERT INTO games(id, round, table_no, players, started_at, config_snapshot,"
+                " is_practice, tournament_id) VALUES (?,?,?,?,?,?,?,?)",
                 (game_id, round_no, table_no, ",".join(players), time.time(), config_snapshot,
-                 int(is_practice)),
+                 int(is_practice), tournament_id),
             )
             self.conn.commit()
 
@@ -226,14 +283,20 @@ class DB:
             row = self.conn.execute("SELECT COALESCE(MAX(round), 0) + 1 AS n FROM games").fetchone()
             return row["n"]
 
-    def games(self, student_id: str | None = None):
+    def games(self, student_id: str | None = None, tournament_id: int | None = None):
         with self._lock:
+            q = "SELECT * FROM games"
+            conds, params = [], []
             if student_id:
-                return self.conn.execute(
-                    "SELECT * FROM games WHERE players LIKE ? ORDER BY started_at",
-                    (f"%{student_id}%",),
-                ).fetchall()
-            return self.conn.execute("SELECT * FROM games ORDER BY started_at").fetchall()
+                conds.append("players LIKE ?")
+                params.append(f"%{student_id}%")
+            if tournament_id is not None:
+                conds.append("tournament_id=?")
+                params.append(tournament_id)
+            if conds:
+                q += " WHERE " + " AND ".join(conds)
+            q += " ORDER BY started_at"
+            return self.conn.execute(q, params).fetchall()
 
     def unfinished_practice_games(self):
         with self._lock:

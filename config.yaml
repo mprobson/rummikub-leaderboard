@@ -44,6 +44,14 @@ tournament:
                                   # error): 1 = exactly a normal draw, 0 = pure pass
   initial_meld_minimum: 30
   max_turns: 2000               # safety cap; lowest hand total wins if reached
+  # defaults for one-off tournaments run from the admin page (/admin) or
+  # `cli tournament` — full round-robin, everyone plays everyone. The admin
+  # form / CLI flags override these per run. seed: null = fresh random seed
+  # each run (recorded on the tournament event, so it can be replayed).
+  one_off:
+    games_per_round: 3          # games per pairing per event (higher = less variance)
+    table_size: 4
+    seed: null
 
 web:
   host: "0.0.0.0"

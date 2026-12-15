@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Tournaments</h1>
+<div class="card">
+  <p>One-off full round-robin events run by the instructor (all active submissions,
+  everyone plays everyone). Their games count toward the
+  <a href="/">leaderboard</a> like any other round.</p>
+  <table>
+    <tr><th>#</th><th>Label</th><th>Started</th><th>Games/pairing</th><th>Table</th><th>Seed</th><th>Status</th><th>Winner</th><th></th></tr>
+    {% for ev, st in events %}
+    <tr><td>{{ ev.id }}</td><td>{{ ev.label }}</td>
+        <td>{{ ev.created_at | round | int }}</td>
+        <td>{{ ev.games_per_round }}</td><td>{{ ev.table_size }}</td>
+        <td>{{ ev.seed if ev.seed is not none else "—" }}</td>
+        <td>{{ ev.status }}{% if ev.status == "running" and ev.games_total %} ({{ ev.games_total }} games){% endif %}</td>
+        <td>{% if st %}<strong>{{ st[0].student_id }}</strong> ({{ st[0].total }} pts){% else %}—{% endif %}</td>
+        <td><a href="/tournaments/{{ ev.id }}">results</a></td></tr>
+    {% else %}
+    <tr><td colspan="9">No tournaments yet — the instructor can start one from the <a href="/admin">admin page</a>.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

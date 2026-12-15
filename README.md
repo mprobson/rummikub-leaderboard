@@ -40,7 +40,9 @@ uv run uvicorn web.app:app --host 0.0.0.0 --port 8000
 ```
 
 Students log in with name + instructor-issued token, submit code, and watch the
-leaderboard and game replays. The instructor runs rounds from the Admin page.
+leaderboard and game replays. The instructor runs rounds from the Admin page,
+plus one-off full round-robin **tournaments** (public results under
+`/tournaments`, games count toward the leaderboard; also `cli tournament`).
 See [deploy/README.md](deploy/README.md) for production deployment. For CLI-only
 use (no web), `uv run python -m rummikub.cli --help` (add-student, submit,
 run-round, standings, games, show-game, demo).

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+{% if ev.status == "running" %}<meta http-equiv="refresh" content="5">{% endif %}
+<h1>Tournament #{{ ev.id }}: {{ ev.label }}</h1>
+<div class="card">
+  <p>Started {{ ev.created_at | round | int }} · {{ ev.games_per_round }} game(s) per pairing ·
+     table size {{ ev.table_size }} · seed {{ ev.seed if ev.seed is not none else "—" }} ·
+     status <strong>{{ ev.status }}</strong>
+     {% if ev.games_total %} — {{ done }}/{{ ev.games_total }} games finished{% endif %}
+     {% if ev.error %} — error: <code>{{ ev.error }}</code>{% endif %}</p>
+  {% if ev.status == "running" %}<p class="muted">This page refreshes every 5 s while the tournament runs.</p>{% endif %}
+
+  <h2>Event standings</h2>
+  <p class="muted">Winner-takes-pot within this event. These points also count on the
+     main <a href="/">leaderboard</a>.</p>
+  <table>
+    <tr><th>Player</th><th>Points</th><th>Games</th></tr>
+    {% for s in standings %}
+    <tr><td>{{ s.student_id }}</td><td>{{ s.total }}</td><td>{{ s.games }}</td></tr>
+    {% else %}
+    <tr><td colspan="3">No finished games yet.</td></tr>
+    {% endfor %}
+  </table>
+
+  <h2>Games</h2>
+  <table>
+    <tr><th>Game</th><th>Players</th><th>Winner</th><th>End</th><th></th></tr>
+    {% for g in games %}
+    <tr><td>{{ g.id }}</td><td>{{ g.players }}</td>
+        <td>{{ g.winner or "—" }}</td><td>{{ g.end_reason or "in progress" }}</td>
+        <td><a href="/games/{{ g.id }}">replay</a></td></tr>
+    {% else %}
+    <tr><td colspan="5">No games yet.</td></tr>
+    {% endfor %}
+  </table>
+  <p><a href="/games?tournament={{ ev.id }}">all games of this tournament in the games list</a> ·
+     <a href="/tournaments">← all tournaments</a></p>
+</div>
+{% endblock %}

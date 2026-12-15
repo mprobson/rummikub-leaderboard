@@ -24,6 +24,9 @@ DEFAULTS = {
         "invalid_move_penalty_tiles": 1,
         "initial_meld_minimum": 30,
         "max_turns": 2000,
+        # defaults for admin one-off tournaments (full round-robin events);
+        # the admin form / `cli tournament` can override per run
+        "one_off": {"games_per_round": 3, "table_size": 4, "seed": None},
     },
     "web": {"host": "0.0.0.0", "port": 8000, "admin_token": "change-me"},
     "paths": {"submissions_dir": "submissions", "database": "data/leaderboard.db", "scratch_dir": "data/scratch"},

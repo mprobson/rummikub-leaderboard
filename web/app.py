@@ -248,8 +248,26 @@ def create_app(cfg: dict) -> FastAPI:
         return RedirectResponse("/games", status_code=303)
 
     @app.get("/games", response_class=HTMLResponse)
-    async def games_list(request: Request):
-        return page(request, "games.html", games=db.games())
+    async def games_list(request: Request, tournament: int = 0):
+        tid = tournament or None
+        return page(request, "games.html", games=db.games(tournament_id=tid),
+                    tournament=tid)
+
+    # --- one-off tournaments (public results; games count on the leaderboard) -
+    @app.get("/tournaments", response_class=HTMLResponse)
+    async def tournaments_list(request: Request):
+        events = [(e, db.tournament_standings(e["id"])) for e in db.list_tournaments()]
+        return page(request, "tournaments.html", events=events)
+
+    @app.get("/tournaments/{tid}", response_class=HTMLResponse)
+    async def tournament_detail(request: Request, tid: int):
+        ev = db.get_tournament(tid)
+        if not ev:
+            raise HTTPException(404, "no such tournament")
+        games = db.games(tournament_id=tid)
+        done = sum(1 for g in games if g["finished_at"])
+        return page(request, "tournament.html", ev=ev, games=games, done=done,
+                    standings=db.tournament_standings(tid))
 
     @app.get("/games/{game_id}", response_class=HTMLResponse)
     async def game_detail(request: Request, game_id: str):
@@ -278,10 +296,11 @@ def create_app(cfg: dict) -> FastAPI:
         require_admin(request)
         students = db.list_students()
         jobs = list(app.state.jobs.values())
+        events = db.list_tournaments(10)
         limits = cfg["limits"]
         runner = cfg["runner"]
         tcfg = cfg["tournament"]
-        return page(request, "admin.html", students=students, jobs=jobs,
+        return page(request, "admin.html", students=students, jobs=jobs, events=events,
                     limits=limits, runner=runner, tcfg=tcfg,
                     new_token=new_token, new_student=new_student)
 
@@ -291,6 +310,59 @@ def create_app(cfg: dict) -> FastAPI:
         token = secrets.token_urlsafe(24)
         db.add_student(name, token, email=email or None)
         return RedirectResponse(f"/admin?new_student={name}&new_token={token}", status_code=303)
+
+    @app.post("/admin/tournaments/run")
+    async def admin_run_tournament(request: Request,
+                                   label: str = Form(""),
+                                   games_per_round: str = Form(""),
+                                   table_size: str = Form(""),
+                                   seed: str = Form("")):
+        """Start a one-off full round-robin tournament in the background and land
+        on its live results page (/tournaments/<id>)."""
+        require_admin(request)
+        rows = db.students_with_active_submissions()
+        if not rows:
+            raise HTTPException(400, "no active submissions yet")
+        tcfg = cfg["tournament"]
+        oo = tcfg.get("one_off") or {}
+
+        def _int(v, dflt):
+            try:
+                return int(v) if v.strip() else dflt
+            except ValueError:
+                raise HTTPException(400, f"not a number: {v!r}")
+
+        gpr = _int(games_per_round, int(oo.get("games_per_round", tcfg.get("games_per_round", 1))))
+        ts = _int(table_size, int(oo.get("table_size", tcfg.get("table_size", 4))))
+        seed_v = oo.get("seed")
+        if seed.strip():
+            try:
+                seed_v = int(seed)
+            except ValueError:
+                raise HTTPException(400, "seed must be an integer (or blank)")
+        label = label.strip() or time.strftime("Tournament %Y-%m-%d %H:%M")
+        subs_dir = Path(cfg["paths"]["submissions_dir"])
+        sources = {r["name"]: str(subs_dir / str(r["student_id"]) / str(r["submission_id"]))
+                   for r in rows}
+        tid = db.create_tournament(label, gpr, ts, seed_v)
+        job_id = secrets.token_hex(8)
+        app.state.jobs[job_id] = {"id": job_id, "status": "running", "tournament": tid,
+                                  "players": sorted(sources)}
+
+        def work():
+            try:
+                results = Tournament(cfg, db).run_tournament(
+                    tid, sources, games_per_round=gpr, table_size=ts, seed=seed_v)
+                db.set_tournament(tid, status="done", finished_at=time.time())
+                app.state.jobs[job_id] = {"id": job_id, "status": "done", "tournament": tid,
+                                          "games": len(results)}
+            except Exception as exc:  # noqa: BLE001 - surfaced in the admin UI
+                db.set_tournament(tid, status="error", error=repr(exc), finished_at=time.time())
+                app.state.jobs[job_id] = {"id": job_id, "status": "error", "tournament": tid,
+                                          "error": repr(exc)}
+
+        threading.Thread(target=work, daemon=True).start()
+        return RedirectResponse(f"/tournaments/{tid}", status_code=303)
 
     @app.post("/admin/rounds/run")
     async def admin_run_round(request: Request):
