@@ -71,6 +71,22 @@ class TestSchedule(unittest.TestCase):
         self.assertEqual(len(sched), 1)
         self.assertEqual(len(sched[0]), 15)  # 5 combinations x 3
 
+    def test_games_per_round_interleaves_full_passes(self):
+        # gpr=2: a full pass over all combinations, THEN the pass again —
+        # not each table twice in a row — so game counts stay balanced
+        import random
+        players = ["A", "B", "C", "D", "E"]
+        sched = schedule_round_robin(players, 4, rounds=1, games_per_round=2,
+                                     rng=random.Random(3))
+        tables = sched[0]
+        self.assertEqual(len(tables), 10)
+        first_pass = [tuple(t) for t in tables[:5]]
+        second_pass = [tuple(t) for t in tables[5:]]
+        self.assertEqual(first_pass, second_pass)  # same order, repeated
+        self.assertEqual({tuple(sorted(t)) for t in tables[:5]},
+                         {tuple(sorted(c)) for c in combinations(players, 4)})
+        self.assertNotEqual(tables[0], tables[1])  # not blocked repeats
+
     def test_seeded_rng_shuffles_table_order(self):
         import random
         players = ["A", "B", "C", "D", "E"]

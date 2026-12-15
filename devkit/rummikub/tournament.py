@@ -35,7 +35,9 @@ def schedule_round_robin(players: list[str], table_size: int = 4,
       number of games and every table is full. rounds="auto" stops after one
       such pass (it already covers every pair).
 
-    games_per_round repeats each table that many times within its round.
+    games_per_round repeats the WHOLE round that many times (interleaved:
+    ABDE, CBAD, DBAE, DABC, ABDE, ... — not ABDE, ABDE, CBAD, CBAD, ...) so
+    everyone's game count stays balanced as the round progresses.
     If rng is given, the table order (and the starting rotation) is shuffled
     with it, so the first game is not always the first-listed players; the same
     seed always yields the same order.
@@ -55,7 +57,7 @@ def schedule_round_robin(players: list[str], table_size: int = 4,
             tables = [list(c) for c in combos]
             if rng is not None:
                 rng.shuffle(tables)
-            schedule.append([t for t in tables for _ in range(games_per_round)])
+            schedule.append([t for _ in range(games_per_round) for t in tables])
             r += 1
             if rounds == "auto":
                 break  # one pass of all combinations covers every pair already
@@ -77,7 +79,7 @@ def schedule_round_robin(players: list[str], table_size: int = 4,
         tables = [t for t in tables if t]
         if rng is not None:
             rng.shuffle(tables)
-        schedule.append([t for t in tables for _ in range(games_per_round)])
+        schedule.append([t for _ in range(games_per_round) for t in tables])
         for t in tables:
             covered |= {frozenset(p) for p in combinations(t, 2)}
         if rounds == "auto" and covered >= all_pairs:

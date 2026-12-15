@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   round is now shuffled by the seed (the config `seed` for rounds, the
   recorded event seed for tournaments), so the first game is not always the
   first-listed players; the same seed reproduces the same order.
+  `games_per_round` now repeats the whole round interleaved (full pass, then
+  the pass again — ABDE, CBAD, DBAE, DABC, ABDE, ... rather than ABDE, ABDE,
+  CBAD, ...) so players' game counts stay balanced as a round progresses.
 
 ### Fixed
 
