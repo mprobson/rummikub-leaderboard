@@ -256,11 +256,7 @@ def create_app(cfg: dict) -> FastAPI:
     # --- one-off tournaments (public results; games count on the leaderboard) -
     @app.get("/tournaments", response_class=HTMLResponse)
     async def tournaments_list(request: Request):
-        events = []
-        for e in db.list_tournaments():
-            st = db.tournament_standings(e["id"])
-            winner = st[0]["student_id"] if (e["status"] == "done" and st) else None
-            events.append((e, st, winner))
+        events = [(e, db.tournament_standings(e["id"])) for e in db.list_tournaments()]
         return page(request, "tournaments.html", events=events)
 
     @app.get("/tournaments/{tid}", response_class=HTMLResponse)

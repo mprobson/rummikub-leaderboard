@@ -3,7 +3,6 @@
 {% if ev.status == "running" %}<meta http-equiv="refresh" content="5">{% endif %}
 <h1>Tournament #{{ ev.id }}: {{ ev.label }}</h1>
 <div class="card">
-  {% if winner %}<p class="winner-banner">Winner: <strong>{{ winner }}</strong> — {{ standings[0].total }} points over {{ standings[0].games }} games</p>{% endif %}
   <p>Started {{ ev.created_at | round | int }} · {{ ev.games_per_round }} game(s) per pairing ·
      table size {{ ev.table_size }} · seed {{ ev.seed if ev.seed is not none else "—" }} ·
      status <strong>{{ ev.status }}</strong>
@@ -15,13 +14,13 @@
   <p class="muted">Winner-takes-pot within this event. These points also count on the
      main <a href="/">leaderboard</a>.</p>
   <table>
-    <tr><th>Player</th><th>Points</th><th>Games</th><th></th></tr>
+    <tr><th>Player</th><th>Points</th><th>Games</th></tr>
     {% for s in standings %}
     <tr{% if s.student_id == winner %} class="winner-row"{% endif %}>
-      <td>{{ s.student_id }}</td><td>{{ s.total }}</td><td>{{ s.games }}</td>
-      <td>{% if s.student_id == winner %}<span class="badge winner">winner</span>{% endif %}</td></tr>
+      <td>{{ s.student_id }}{% if s.student_id == winner %} 🏅{% endif %}</td>
+      <td>{{ s.total }}</td><td>{{ s.games }}</td></tr>
     {% else %}
-    <tr><td colspan="4">No finished games yet.</td></tr>
+    <tr><td colspan="3">No finished games yet.</td></tr>
     {% endfor %}
   </table>
 

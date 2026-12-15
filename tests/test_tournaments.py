@@ -141,12 +141,12 @@ class WebTournamentTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("Event standings", r.text)
         self.assertIn("t%d-g1" % tid, r.text)
-        # finished tournament highlights the winner
-        self.assertIn("winner-banner", r.text)
-        self.assertIn('badge winner', r.text)
+        # finished tournament bolds the winner's row and adds a medal
         self.assertIn("winner-row", r.text)
+        self.assertIn("🏅", r.text)
+        self.assertNotIn("winner-banner", r.text)
         r = self.client.get("/tournaments")
-        self.assertIn('badge winner', r.text)
+        self.assertNotIn("badge winner", r.text)  # list page stays plain
         # games list filter + badge
         r = self.client.get(f"/games?tournament={tid}")
         self.assertIn("t%d-g1" % tid, r.text)
