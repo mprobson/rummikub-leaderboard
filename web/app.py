@@ -16,6 +16,7 @@ import secrets
 import shutil
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
@@ -52,6 +53,8 @@ def create_app(cfg: dict) -> FastAPI:
     app.state.jobs: dict[str, dict] = {}
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     templates = Jinja2Templates(directory=WEB_DIR / "templates")
+    templates.env.filters["humantime"] = (
+        lambda ts: datetime.fromtimestamp(float(ts)).strftime("%Y-%m-%d %H:%M:%S"))
 
     db: DB = app.state.db
     secret = str(cfg["web"].get("admin_token", "change-me")).encode()

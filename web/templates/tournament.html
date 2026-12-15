@@ -3,7 +3,7 @@
 {% if ev.status == "running" %}<meta http-equiv="refresh" content="1">{% endif %}
 <h1>Tournament #{{ ev.id }}: {{ ev.label }}</h1>
 <div class="card">
-  <p>Started {{ ev.created_at | round | int }} · {{ ev.games_per_round }} game(s) per pairing ·
+  <p>Started {{ ev.created_at | humantime }} · {{ ev.games_per_round }} game(s) per pairing ·
      table size {{ ev.table_size }} · seed {{ ev.seed if ev.seed is not none else "—" }} ·
      status <strong>{{ ev.status }}</strong>
      {% if ev.games_total %} — {{ done }}/{{ ev.games_total }} games finished{% endif %}
@@ -11,8 +11,7 @@
   {% if ev.status == "running" %}<p class="muted">This page refreshes every 1 s while the tournament runs.</p>{% endif %}
 
   <h2>Event standings</h2>
-  <p class="muted">Winner-takes-pot within this event. These points also count on the
-     main <a href="/">leaderboard</a>.</p>
+  <p class="muted">These points also count on the main <a href="/">leaderboard</a>.</p>
   <table>
     <tr><th>Player</th><th>Points</th><th>Games</th><th>Wins</th></tr>
     {% for s in standings %}

@@ -43,6 +43,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   games show `—` instead of 0 (clearer that they haven't played, not that they
   scored zero). The `/tournaments` list only names a winner once the event
   is done.
+- Tournament pages: "Started" now renders a human-readable timestamp
+  (`YYYY-MM-DD HH:MM:SS`) instead of a raw epoch; the "Winner-takes-pot
+  within this event" caption was removed from `/tournaments/<id>`. Students
+  without an active submission are excluded from events (the roster comes
+  from `students_with_active_submissions`) — now covered by a test.
 - `PLANNING.md` §15: plan for a future `docs/ADMIN.md` (install/deploy,
   config.yaml reference, admin workflows incl. rounds vs one-off tournaments,
   security/fairness, troubleshooting, maintenance). Not implemented yet.

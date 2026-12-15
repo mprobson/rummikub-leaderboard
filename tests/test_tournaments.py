@@ -189,6 +189,10 @@ class WebTournamentTest(unittest.TestCase):
         # column order: Player, Points, Games, Wins (wins last)
         self.assertIn("<th>Player</th><th>Points</th><th>Games</th><th>Wins</th>", r.text)
         self.assertIn("t%d-g1" % tid, r.text)
+        # Started is a human-readable timestamp, not a raw epoch
+        import re
+        self.assertRegex(r.text, r"Started \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
+        self.assertNotIn("Winner-takes-pot within this event", r.text)
         # finished tournament bolds the winner's row and adds a medal
         self.assertIn("winner-row", r.text)
         self.assertIn("🏅", r.text)
@@ -210,6 +214,28 @@ class WebTournamentTest(unittest.TestCase):
     def test_tournaments_pages_are_public(self):
         self.assertEqual(self.client.get("/tournaments").status_code, 200)
         self.assertEqual(self.client.get("/tournaments/999").status_code, 404)
+
+    def test_students_without_submissions_are_excluded(self):
+        # a student with no active submission must not be in the event
+        self.db.add_student("nosub", "tok-nosub")
+        resp = self.client.post("/admin/tournaments/run",
+                               data={"label": "x", "games_per_round": "1",
+                                     "table_size": "2", "seed": "3"},
+                               headers={"x-admin-token": ADMIN_TOKEN},
+                               follow_redirects=False)
+        self.assertEqual(resp.status_code, 303)
+        tid = int(resp.headers["location"].rsplit("/", 1)[1])
+        deadline = time.time() + 60
+        while time.time() < deadline:
+            ev = self.db.get_tournament(tid)
+            if ev["status"] != "running":
+                break
+            time.sleep(0.2)
+        self.assertEqual(ev["status"], "done", ev["error"])
+        self.assertEqual(ev["players"], "alice,bob")  # not nosub
+        self.assertNotIn("nosub", [r["student_id"] for r in self.db.tournament_standings(tid)])
+        games = self.db.games(tournament_id=tid)
+        self.assertTrue(all("nosub" not in g["players"] for g in games))
 
 
 class CliTournamentTest(unittest.TestCase):
